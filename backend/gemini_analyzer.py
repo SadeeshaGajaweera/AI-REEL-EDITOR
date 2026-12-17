@@ -1,0 +1,740 @@
+import json
+import mimetypes
+import re
+import time
+from pathlib import Path
+from typing import Any, Dict, List
+from google import genai
+from google.genai import types
+
+
+DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash"]
+
+
+def _make_client(api_key: str) -> genai.Client:
+    return genai.Client(
+        api_key=api_key.strip(),
+        http_options=types.HttpOptions(timeout=120_000),
+    )
+
+
+def _is_transient_network_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        k in msg
+        for k in (
+            "disconnected",
+            "remoteprotocolerror",
+            "timeout",
+            "timed out",
+            "connection",
+            "reset",
+            "broken pipe",
+            "eof",
+            "503",
+            "unavailable",
+            "high demand",
+            "overloaded",
+            "429",
+            "resource_exhausted",
+        )
+    )
+
+
+def _get_candidate_models(client: genai.Client) -> List[str]:
+    candidates = list(DEFAULT_MODELS)
+    try:
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "")
+            actions = getattr(m, "supported_actions", None) or []
+            if "flash" in name.lower() and (not actions or "generateContent" in actions):
+                if name not in candidates:
+                    candidates.append(name)
+    except Exception:
+        pass
+    return candidates
+
+
+def _is_retryable_model_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        k in msg
+        for k in (
+            "not found",
+            "404",
+            "unsupported",
+            "503",
+            "unavailable",
+            "high demand",
+            "overloaded",
+            "429",
+            "resource_exhausted",
+        )
+    )
+
+
+def test_gemini_connection(api_key: str) -> Dict[str, Any]:
+    client = _make_client(api_key)
+    # First validate the key via models.list() so transient 503 on one model doesn't reject a valid key
+    available_flash: List[str] = []
+    for m in client.models.list():
+        name = (getattr(m, "name", "") or "").replace("models/", "")
+        actions = getattr(m, "supported_actions", None) or []
+        if "flash" in name.lower() and (not actions or "generateContent" in actions):
+            available_flash.append(name)
+
+    if not available_flash:
+        raise RuntimeError("API key is valid, but no Flash models are enabled for this key.")
+
+    # Try pinging a model, preferring DEFAULT_MODELS, but succeed if key is valid even under 503
+    candidates = [m for m in DEFAULT_MODELS if m in available_flash] + [
+        m for m in available_flash if m not in DEFAULT_MODELS
+    ]
+    for model_name in candidates[:5]:
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=["Reply with OK"],
+            )
+            if resp.text is not None:
+                return {"connected": True, "model": model_name}
+        except Exception as exc:
+            if _is_retryable_model_error(exc):
+                continue
+            raise
+
+    # Key itself was authenticated by models.list(), only generation had temporary 503 spikes
+    return {"connected": True, "model": f"{candidates[0]} (ready, auto-fallback active)"}
+
+
+def _generate_json_with_fallback(
+    client: genai.Client,
+    contents: List[Any],
+    temperature: float = 0.3,
+) -> Dict[str, Any]:
+    last_err: Exception | None = None
+    candidates = _get_candidate_models(client)
+    for model_name in candidates:
+        for attempt in range(3):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=temperature,
+                    ),
+                )
+                text = resp.text or "{}"
+                return json.loads(text)
+            except Exception as exc:
+                last_err = exc
+                if _is_transient_network_error(exc) and attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                if _is_retryable_model_error(exc):
+                    break
+                raise
+    raise RuntimeError(f"Gemini request failed: {last_err}")
+
+
+def _infer_icon_type(text: str) -> str:
+    low = text.lower()
+    if "whatsapp" in low or "වට්ස්ඇප්" in low:
+        return "whatsapp"
+    if re.search(r"07\d", low) or any(k in low for k in ("call", "කතා කරන්න", "අමතන්න", "දුරකථන", "phone")):
+        return "call"
+    if any(k in low for k in ("dm", "comment", "message", "inbox", "මැසේජ්")):
+        return "message"
+    if any(k in low for k in ("follow", "subscribe", "share")):
+        return "follow"
+    if any(k in low for k in ("රුපියල්", "rs", "lkr", "price", "money", "වියදම්", "ගාණ", "salary")):
+        return "money"
+    if any(k in low for k in ("safari", "jeep", "yala", "location", "එන්න", "visit")):
+        return "location"
+    return "none"
+
+
+def _normalize_words(seg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    start = float(seg["start"])
+    end = float(seg["end"])
+    dur = max(0.25, end - start)
+    text = str(seg.get("text", "")).strip()
+    emphasis = {w.lower().strip(".,!?") for w in seg.get("emphasis_words", [])}
+
+    raw_words = seg.get("words") or []
+    if isinstance(raw_words, list) and len(raw_words) > 0:
+        normalized = []
+        for w in raw_words:
+            wt = str(w.get("word", "")).strip()
+            if not wt:
+                continue
+            ws = max(start, min(end, float(w.get("start", start))))
+            we = max(ws + 0.08, min(end, float(w.get("end", ws + 0.25))))
+            clean_w = wt.lower().strip(".,!?")
+            normalized.append({
+                "word": wt,
+                "start": round(ws, 3),
+                "end": round(we, 3),
+                "highlight": bool(w.get("highlight", clean_w in emphasis)),
+            })
+        if normalized:
+            return normalized
+
+    tokens = [t for t in text.split() if t]
+    if not tokens:
+        return []
+    step = dur / len(tokens)
+    out = []
+    for i, tok in enumerate(tokens):
+        ws = start + i * step
+        we = start + (i + 1) * step
+        clean_w = tok.lower().strip(".,!?")
+        out.append({
+            "word": tok,
+            "start": round(ws, 3),
+            "end": round(we, 3),
+            "highlight": clean_w in emphasis,
+        })
+    return out
+
+
+def _guess_audio_mime(path: Path) -> str:
+    ext = path.suffix.lower()
+    mapping = {
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".m4a": "audio/mp4",
+        ".aac": "audio/aac",
+        ".ogg": "audio/ogg",
+        ".flac": "audio/flac",
+    }
+    return mapping.get(ext) or mimetypes.guess_type(str(path))[0] or "audio/mpeg"
+
+
+def analyze_audio_with_gemini(
+    api_key: str,
+    audio_path: Path,
+    audio_duration: float,
+    style_hint: str = "Viral Sinhala/English kinetic reel (fast cuts, bold highlights, glassmorphic cards, face zoom)",
+    script_text: str = "",
+) -> Dict[str, Any]:
+    """Transcribe audio with Gemini and generate a kinetic reel subtitle + SFX plan."""
+    client = _make_client(api_key)
+
+    uploaded = None
+    file_size = audio_path.stat().st_size if audio_path.exists() else 0
+    if file_size <= 15 * 1024 * 1024:
+        # Send inline bytes directly to avoid resumable-upload server disconnects
+        audio_part: Any = types.Part.from_bytes(
+            data=audio_path.read_bytes(),
+            mime_type=_guess_audio_mime(audio_path),
+        )
+    else:
+        last_upload_err: Exception | None = None
+        for attempt in range(3):
+            try:
+                uploaded = client.files.upload(file=str(audio_path))
+                break
+            except Exception as exc:
+                last_upload_err = exc
+                if _is_transient_network_error(exc) and attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise
+        if uploaded is None:
+            raise RuntimeError(f"Audio upload failed: {last_upload_err}")
+
+        for _ in range(30):
+            info = client.files.get(name=uploaded.name)
+            state = getattr(info, "state", None)
+            state_str = str(state).upper() if state else "ACTIVE"
+            if "ACTIVE" in state_str or ("FAILED" not in state_str and "PROCESSING" not in state_str):
+                break
+            if "FAILED" in state_str:
+                raise RuntimeError("Gemini failed to process the uploaded audio file.")
+            time.sleep(1.0)
+        audio_part = uploaded
+
+    script_section = ""
+    if script_text.strip():
+        script_section = f"""
+EXACT USER-PROVIDED SCRIPT / TEXT (ALIGN THIS EXACT TEXT TO THE AUDIO):
+\"\"\"
+{script_text.strip()}
+\"\"\"
+IMPORTANT: Use the exact words and spelling from the user-provided script above, and map each phrase/word to its exact spoken timestamp in the audio.
+"""
+
+    prompt = f"""
+You are an expert viral short-form video editor (TikTok / Instagram Reels / YouTube Shorts) specializing in frame-accurate kinetic typography edits in Sinhala, English, and Singlish (mixed Sinhala + English).
+
+Listen carefully to the attached audio (EXACT total duration: {audio_duration:.3f} seconds).
+Style goal: {style_hint}
+{script_section}
+CRITICAL TIMING & VERBATIM SYNC RULES:
+1. TRANSCRIBE EVERYTHING SPOKEN IN THE AUDIO — DO NOT SKIP ANY WORD OR SENTENCE. Every single spoken phrase from 0.0s to {audio_duration:.3f}s must appear in `segments` and `words`.
+2. Every `start` and `end` timestamp (in seconds, e.g. 1.42, 2.85) MUST match the EXACT moment the speaker starts and finishes that phrase in the audio. Listen to the actual voice onset and offset!
+3. For every segment, provide word-level `words` with exact `start` and `end` in seconds matching when each individual word is spoken.
+4. Segments must be in strict chronological order, non-overlapping (`segment[i].start >= segment[i-1].end`), and within `[0.0, {audio_duration:.3f}]`.
+5. If there is a pause/silence in the audio, leave a gap between `segment[i].end` and `segment[i+1].start` so subtitles are NOT shown during silence.
+6. Transcribe spoken words accurately in their natural script:
+   - Use Sinhala Unicode script for Sinhala words (e.g., "මගේ නම්", "මට කියලා", "එකක් නෑ", "එයාලට තිබුණ")
+   - Keep English terms/buzzwords in English (e.g., "Content", "Followers", "Business", "Trust", "Idea", "Staff", "Follow", "Video editor")
+   - If the audio is purely English or instrumental/music with beats, generate punchy English captions or beat-synced hooks.
+   - Keep each segment's `text` VERY SHORT (1 to 4 words max — break longer sentences into multiple fast-paced segments!) so text can be displayed BIG and bold on a 9:16 phone screen.
+7. Keep segments tight (0.5s to 2.0s each) and match the exact style of viral Sinhala/English talking-head reels:
+   - `layout_style`:
+     * "kinetic_pop": (USE THIS FOR ~60% OF SEGMENTS) Clean direct two-tone kinetic typography directly over the video (NO box around text), crisp white + orange/green/cyan highlight words.
+     * "top_header": (LIKE VIRAL REEL HOOKS) Giant bold 1-3 word impact header at the TOP (e.g. "NO FEES", "EXPERIENCE", "A to Z", "START NOW") in `header_text`, paired with clean lower-third spoken subtitle in `text`.
+     * "hero_behind": Giant bold impact word (e.g. "HI", "Follow", short 1-2 word hook)
+     * "motion_card": Full-screen dark gradient kinetic text card with an AI-generated background image (`image_prompt`) for 1-2 key emotional/quote statements.
+     * "broll_float": Rounded-corner floating B-roll or AI-generated visual card over stylized background.
+   - `header_text`: Short 1-3 word uppercase impact header ONLY for "top_header" (otherwise "").
+   - `image_prompt`: Whenever the speaker mentions a concrete object, place, action, or concept (e.g. "safari jeep" -> "rugged safari jeep driving through Sri Lankan wilderness, golden hour, vertical", "call / phone" -> "3D glowing green phone call icon on dark sleek background, minimal", "money / laptop / coffee" -> relevant visual), write a concise English `image_prompt` (for 3 to 5 key segments). Otherwise "".
+   - `icon_type`: Choose an animated icon overlay when relevant to the spoken phrase: "call" (for phone numbers, "කතා කරන්න", "අමතන්න", "call"), "whatsapp" (for "WhatsApp"), "message" (for "DM", "message", "comment"), "follow" (for "follow", "subscribe"), "location" (for travel, places, safari), "money" (for price, "රුපියල්", rupees, salary), or "none".
+   - `badge`: ALWAYS `""` (empty string — do NOT add numbers above texts!)
+   - `emphasis_words`: 1-2 key words in `text` to highlight in accent color
+   - `accent_color`: "orange" or "green"
+   - `sfx`: "whoosh", "pop", "boom", "riser", "click", "chime", or "none" (use "none" for most normal talking lines, reserve SFX for transitions and punchy moments)
+   - `visual_cue`: "talking_head_face", "broll_action", or "motion_graphics"
+   - `words`: array of {{ "word": string, "start": float, "end": float, "highlight": bool }}
+
+Return ONLY valid JSON matching this exact schema:
+{{
+  "language_detected": "si-en",
+  "segments": [
+    {{
+      "id": 1,
+      "start": 0.0,
+      "end": 1.6,
+      "text": "HI",
+      "badge": "",
+      "emphasis_words": ["HI"],
+      "accent_color": "orange",
+      "layout_style": "hero_behind",
+      "sfx": "boom",
+      "visual_cue": "talking_head_face",
+      "words": [
+        {{"word": "HI", "start": 0.05, "end": 0.8, "highlight": true}}
+      ]
+    }}
+  ]
+}}
+"""
+
+    try:
+        data = _generate_json_with_fallback(client, [audio_part, prompt], temperature=0.05)
+    finally:
+        if uploaded is not None:
+            try:
+                client.files.delete(name=uploaded.name)
+            except Exception:
+                pass
+
+    raw_segments = sorted(
+        data.get("segments") or [],
+        key=lambda x: float(x.get("start", 0.0)),
+    )
+    cleaned: List[Dict[str, Any]] = []
+    for idx, seg in enumerate(raw_segments):
+        s = max(0.0, float(seg.get("start", 0.0)))
+        e = min(audio_duration, float(seg.get("end", s + 1.2)))
+        if e <= s + 0.12 or s >= audio_duration:
+            continue
+        # Trim previous segment's end instead of pushing current segment's start forward (prevents cumulative sync drift)
+        if cleaned and s < cleaned[-1]["end"]:
+            cleaned[-1]["end"] = round(max(cleaned[-1]["start"] + 0.12, s), 3)
+        style = seg.get("layout_style", "kinetic_pop")
+        if style not in {"hero_behind", "kinetic_pop", "glass_pill", "motion_card", "broll_float", "top_header"}:
+            style = "kinetic_pop"
+        sfx = seg.get("sfx", "pop")
+        if sfx not in {"whoosh", "pop", "boom", "riser", "click", "chime", "none"}:
+            sfx = "pop"
+        accent = seg.get("accent_color", "orange")
+        if accent not in {"orange", "green"}:
+            accent = "orange"
+
+        raw_icon = str(seg.get("icon_type", "")).strip().lower()
+        if raw_icon not in {"call", "whatsapp", "message", "follow", "location", "money", "none"}:
+            raw_icon = "none"
+        inferred_icon = _infer_icon_type(str(seg.get("text", "")))
+        icon_type = inferred_icon if inferred_icon != "none" else raw_icon
+
+        item = {
+            "id": idx + 1,
+            "start": round(s, 3),
+            "end": round(e, 3),
+            "text": str(seg.get("text", "")).strip(),
+            "header_text": str(seg.get("header_text", "")).strip(),
+            "image_prompt": str(seg.get("image_prompt", "")).strip(),
+            "icon_type": icon_type,
+            "badge": "",
+            "emphasis_words": list(seg.get("emphasis_words") or []),
+            "accent_color": accent,
+            "layout_style": style,
+            "sfx": sfx,
+            "visual_cue": str(seg.get("visual_cue", "talking_head_face")),
+        }
+        item["words"] = _normalize_words(item)
+        cleaned.append(item)
+
+    # Auto-split any overly long segments (>4 words) into punchy 2-3 word chunks
+    final_segments: List[Dict[str, Any]] = []
+    for seg in cleaned:
+        words = seg.get("words") or []
+        if len(words) <= 4:
+            final_segments.append(seg)
+            continue
+        chunk_size = 3
+        for ci in range(0, len(words), chunk_size):
+            chunk_words = words[ci : ci + chunk_size]
+            if not chunk_words:
+                continue
+            cs = float(chunk_words[0]["start"])
+            ce = float(chunk_words[-1]["end"])
+            if ce <= cs + 0.1:
+                ce = min(audio_duration, cs + 0.5)
+            # Ensure at least one word in the chunk is highlighted for mixed large+small sizing
+            if not any(w.get("highlight") for w in chunk_words):
+                longest = max(chunk_words, key=lambda w: len(w.get("word", "")))
+                longest["highlight"] = True
+            sub = dict(seg)
+            sub["start"] = round(cs, 3)
+            sub["end"] = round(ce, 3)
+            sub["text"] = " ".join(w["word"] for w in chunk_words)
+            sub["words"] = chunk_words
+            sub["icon_type"] = _infer_icon_type(sub["text"]) if _infer_icon_type(sub["text"]) != "none" else seg.get("icon_type", "none")
+            final_segments.append(sub)
+
+    for idx, seg in enumerate(final_segments):
+        seg["id"] = idx + 1
+    cleaned = final_segments
+
+    if not cleaned:
+        # Fallback single segment if audio was silent
+        cleaned = [{
+            "id": 1,
+            "start": 0.0,
+            "end": round(audio_duration, 3),
+            "text": "Auto Reel Edit",
+            "badge": "",
+            "emphasis_words": ["Reel"],
+            "accent_color": "orange",
+            "layout_style": "kinetic_pop",
+            "sfx": "boom",
+            "visual_cue": "talking_head_face",
+            "words": [{"word": "Auto", "start": 0.0, "end": round(audio_duration * 0.3, 3), "highlight": False},
+                      {"word": "Reel", "start": round(audio_duration * 0.3, 3), "end": round(audio_duration * 0.65, 3), "highlight": True},
+                      {"word": "Edit", "start": round(audio_duration * 0.65, 3), "end": round(audio_duration, 3), "highlight": False}],
+        }]
+
+    return {
+        "language_detected": data.get("language_detected", "si-en"),
+        "segments": cleaned,
+    }
+
+
+def select_best_clips_with_gemini(
+    api_key: str,
+    clips_info: List[Dict[str, Any]],
+    segments: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Use Gemini Vision on sampled clip keyframes + face-tracking data to pick the best footage for each segment."""
+    client = _make_client(api_key)
+
+    clip_summaries = []
+    contents: List[Any] = []
+
+    for c in clips_info:
+        clip_summaries.append({
+            "clip_index": c["clip_index"],
+            "filename": c["filename"],
+            "duration": c["analysis"]["duration"],
+            "has_face": c["analysis"]["has_face"],
+            "face_coverage": c["analysis"]["face_coverage"],
+            "avg_face_center": c["analysis"]["avg_face_center"],
+            "sharpness_score": c["analysis"]["sharpness_score"],
+        })
+        contents.append(
+            f"Clip {c['clip_index']} ({c['filename']}, duration={c['analysis']['duration']}s, has_face={c['analysis']['has_face']}, sharpness={c['analysis']['sharpness_score']}):"
+        )
+        for kf in c.get("keyframes", []):
+            kf_path = Path(kf["path"])
+            if kf_path.exists():
+                contents.append(f"  Frame at {kf['time']}s:")
+                contents.append(
+                    types.Part.from_bytes(
+                        data=kf_path.read_bytes(),
+                        mime_type="image/jpeg",
+                    )
+                )
+
+    seg_brief = [
+        {
+            "id": s["id"],
+            "start": s["start"],
+            "end": s["end"],
+            "duration": round(s["end"] - s["start"], 2),
+            "text": s["text"],
+            "layout_style": s["layout_style"],
+            "visual_cue": s["visual_cue"],
+        }
+        for s in segments
+    ]
+
+    prompt = f"""
+You are an expert video editor selecting the BEST footage moments from the user's raw video clips to match each audio/subtitle segment.
+
+Clips metadata:
+{json.dumps(clip_summaries, indent=2)}
+
+Timeline segments to fill:
+{json.dumps(seg_brief, indent=2)}
+
+Rules:
+1. Analyze the visual frames of each clip. Pick the sharpest, best-composed, most expressive moments.
+2. Prefer clips with `has_face: true` for `"talking_head_face"` / `"kinetic_pop"` / `"hero_behind"` segments.
+3. Prefer B-roll / action / non-face or dynamic clips for `"broll_float"` / `"broll_action"` segments (or different angles if all clips have faces).
+4. Vary `trim_start` across segments so the video doesn't repeat the exact same 1 second over and over.
+5. Make sure `trim_start >= 0` and `trim_end <= clip_duration`, and `(trim_end - trim_start)` is at least the segment duration (or close; it will loop/slow slightly if clip is shorter).
+6. For `motion_type`, choose one of:
+   - "face_zoom_in" (smooth push-in toward detected face!)
+   - "face_zoom_out" (smooth pull-out from detected face)
+   - "face_pan" (subtle pan centered on face)
+   - "broll_float" (floating rounded card with gentle zoom)
+   - "dynamic_tilt" (subtle 1-2 deg tilt + punch zoom)
+
+Return ONLY valid JSON:
+{{
+  "assignments": [
+    {{
+      "segment_id": 1,
+      "clip_index": 0,
+      "trim_start": 0.5,
+      "trim_end": 2.5,
+      "motion_type": "face_zoom_in",
+      "reason": "Clear face expression matching intro"
+    }}
+  ]
+}}
+"""
+    contents.append(prompt)
+
+    try:
+        data = _generate_json_with_fallback(client, contents, temperature=0.3)
+        assignments = {int(a["segment_id"]): a for a in (data.get("assignments") or [])}
+    except Exception:
+        assignments = {}
+
+    # Merge & validate assignments with deterministic fallback
+    n_clips = len(clips_info)
+    face_clips = [c["clip_index"] for c in clips_info if c["analysis"]["has_face"]]
+    broll_clips = [c["clip_index"] for c in clips_info if not c["analysis"]["has_face"]]
+
+    enriched_segments: List[Dict[str, Any]] = []
+    for idx, seg in enumerate(segments):
+        seg_id = seg["id"]
+        seg_dur = max(0.3, seg["end"] - seg["start"])
+        a = assignments.get(seg_id, {})
+
+        clip_idx = a.get("clip_index")
+        if not isinstance(clip_idx, int) or clip_idx < 0 or clip_idx >= n_clips:
+            if seg["visual_cue"] == "broll_action" and broll_clips:
+                clip_idx = broll_clips[idx % len(broll_clips)]
+            elif face_clips:
+                clip_idx = face_clips[idx % len(face_clips)]
+            else:
+                clip_idx = idx % n_clips
+
+        clip_meta = clips_info[clip_idx]
+        clip_dur = max(0.5, float(clip_meta["analysis"]["duration"]))
+
+        trim_start = float(a.get("trim_start", (idx * 1.1) % max(0.5, clip_dur - min(clip_dur, seg_dur))))
+        trim_start = max(0.0, min(trim_start, max(0.0, clip_dur - 0.4)))
+        trim_end = float(a.get("trim_end", trim_start + seg_dur))
+        trim_end = max(trim_start + 0.35, min(clip_dur, trim_end))
+
+        motion = a.get("motion_type")
+        if motion not in {"face_zoom_in", "face_zoom_out", "face_pan", "broll_float", "dynamic_tilt"}:
+            if seg["layout_style"] == "broll_float":
+                motion = "broll_float"
+            elif clip_meta["analysis"]["has_face"]:
+                motion = "face_zoom_in" if idx % 2 == 0 else "face_zoom_out"
+            else:
+                motion = "dynamic_tilt"
+
+        enriched = dict(seg)
+        enriched.update({
+            "clip_index": clip_idx,
+            "clip_filename": clip_meta["filename"],
+            "trim_start": round(trim_start, 3),
+            "trim_end": round(trim_end, 3),
+            "motion_type": motion,
+            "has_face": clip_meta["analysis"]["has_face"],
+            "face_center": clip_meta["analysis"]["avg_face_center"],
+            "reason": str(a.get("reason", "")),
+        })
+        enriched_segments.append(enriched)
+
+    return enriched_segments
+
+
+def generate_scene_images_with_gemini(
+    api_key: str,
+    segments: List[Dict[str, Any]],
+    media_dir: Path,
+    project_id: str,
+    base_url: str,
+    max_images: int = 3,
+) -> List[Dict[str, Any]]:
+    """Generate AI background / floating card images via Gemini for segments that specify image_prompt."""
+    client = _make_client(api_key)
+    generated_count = 0
+
+    # Discover image-capable models
+    image_models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"]
+    try:
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "")
+            if "image" in name.lower() and "imagen" not in name.lower() and name not in image_models:
+                image_models.append(name)
+    except Exception:
+        pass
+
+    for seg in segments:
+        if generated_count >= max_images:
+            break
+        prompt_text = (seg.get("image_prompt") or "").strip()
+        if not prompt_text and seg.get("layout_style") in {"motion_card", "broll_float"}:
+            prompt_text = f"Cinematic vertical 9:16 moody aesthetic background for: {seg.get('text', 'creative story')}, high contrast, no text"
+        if not prompt_text and seg.get("icon_type") in {"location", "money"} and generated_count < 2:
+            prompt_text = f"Cinematic vertical 9:16 atmospheric photography representing: {seg.get('text', 'scene')}, dramatic lighting, no text"
+        if not prompt_text:
+            continue
+
+        full_prompt = f"{prompt_text}. Vertical 9:16 composition, cinematic lighting, ultra clean, NO text, NO letters, NO watermark."
+        img_bytes: bytes | None = None
+
+        for model_name in image_models:
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=[full_prompt],
+                    config=types.GenerateContentConfig(
+                        response_modalities=["IMAGE"],
+                    ),
+                )
+                for cand in (resp.candidates or []):
+                    for part in (cand.content.parts or []):
+                        inline = getattr(part, "inline_data", None)
+                        if inline and getattr(inline, "data", None):
+                            img_bytes = inline.data
+                            break
+                    if img_bytes:
+                        break
+                if img_bytes:
+                    break
+            except Exception:
+                continue
+
+        if img_bytes:
+            fname = f"gen_img_{seg['id']}.png"
+            out_path = media_dir / fname
+            out_path.write_bytes(img_bytes)
+            seg["bg_image_url"] = f"{base_url}/api/projects/{project_id}/media/{fname}"
+            generated_count += 1
+
+    return segments
+
+
+def analyze_silent_clips_with_gemini(
+    api_key: str,
+    clips_info: List[Dict[str, Any]],
+    total_duration: float,
+    style_hint: str,
+) -> Dict[str, Any]:
+    """Generate a kinetic reel plan from visual keyframes when raw video has no audio."""
+    client = _make_client(api_key)
+    contents: List[Any] = []
+    for c in clips_info:
+        contents.append(f"Clip {c['clip_index']} ({c['filename']}, duration={c['analysis']['duration']}s):")
+        for kf in c.get("keyframes", []):
+            kf_path = Path(kf["path"])
+            if kf_path.exists():
+                contents.append(types.Part.from_bytes(data=kf_path.read_bytes(), mime_type="image/jpeg"))
+
+    prompt = f"""
+You are an expert viral short-form video editor. The user provided silent raw video clips (total timeline duration: {total_duration:.2f}s) with NO voiceover audio.
+Style goal: {style_hint}
+
+Look at the keyframes and create a dynamic {total_duration:.2f}s visual story with punchy English/Sinhala kinetic captions, top headers, and 1-2 AI background image prompts covering 0.0s to {total_duration:.2f}s.
+Return ONLY valid JSON with `"language_detected"` and `"segments"` matching the exact schema (each segment having `id`, `start`, `end`, `text`, `header_text`, `image_prompt`, `emphasis_words`, `accent_color`, `layout_style`, `sfx`, `visual_cue`, `words`).
+"""
+    contents.append(prompt)
+    data = _generate_json_with_fallback(client, contents, temperature=0.35)
+    raw_segments = sorted(data.get("segments") or [], key=lambda x: float(x.get("start", 0.0)))
+    cleaned: List[Dict[str, Any]] = []
+    prev_end = 0.0
+    for idx, seg in enumerate(raw_segments):
+        s = max(prev_end, max(0.0, float(seg.get("start", prev_end))))
+        e = min(total_duration, float(seg.get("end", s + 2.0)))
+        if e <= s + 0.2:
+            continue
+        prev_end = e
+        raw_icon = str(seg.get("icon_type", "")).strip().lower()
+        if raw_icon not in {"call", "whatsapp", "message", "follow", "location", "money", "none"}:
+            raw_icon = "none"
+        inferred_icon = _infer_icon_type(str(seg.get("text", "")))
+        icon_type = inferred_icon if inferred_icon != "none" else raw_icon
+
+        item = {
+            "id": idx + 1,
+            "start": round(s, 3),
+            "end": round(e, 3),
+            "text": str(seg.get("text", "")).strip(),
+            "header_text": str(seg.get("header_text", "")).strip(),
+            "image_prompt": str(seg.get("image_prompt", "")).strip(),
+            "icon_type": icon_type,
+            "badge": "",
+            "emphasis_words": list(seg.get("emphasis_words") or []),
+            "accent_color": seg.get("accent_color", "orange") if seg.get("accent_color") in {"orange", "green"} else "orange",
+            "layout_style": seg.get("layout_style", "kinetic_pop"),
+            "sfx": seg.get("sfx", "whoosh"),
+            "visual_cue": seg.get("visual_cue", "talking_head_face"),
+        }
+        item["words"] = _normalize_words(item)
+        cleaned.append(item)
+
+    # Auto-split any overly long segments (>4 words) into punchy 2-3 word chunks
+    final_segments: List[Dict[str, Any]] = []
+    for seg in cleaned:
+        words = seg.get("words") or []
+        if len(words) <= 4:
+            final_segments.append(seg)
+            continue
+        chunk_size = 3
+        for ci in range(0, len(words), chunk_size):
+            chunk_words = words[ci : ci + chunk_size]
+            if not chunk_words:
+                continue
+            cs = float(chunk_words[0]["start"])
+            ce = float(chunk_words[-1]["end"])
+            if ce <= cs + 0.1:
+                ce = min(audio_duration, cs + 0.5)
+            # Ensure at least one word in the chunk is highlighted for mixed large+small sizing
+            if not any(w.get("highlight") for w in chunk_words):
+                longest = max(chunk_words, key=lambda w: len(w.get("word", "")))
+                longest["highlight"] = True
+            sub = dict(seg)
+            sub["start"] = round(cs, 3)
+            sub["end"] = round(ce, 3)
+            sub["text"] = " ".join(w["word"] for w in chunk_words)
+            sub["words"] = chunk_words
+            sub["icon_type"] = _infer_icon_type(sub["text"]) if _infer_icon_type(sub["text"]) != "none" else seg.get("icon_type", "none")
+            final_segments.append(sub)
+
+    for idx, seg in enumerate(final_segments):
+        seg["id"] = idx + 1
+    cleaned = final_segments
+    return {"language_detected": data.get("language_detected", "en"), "segments": cleaned}

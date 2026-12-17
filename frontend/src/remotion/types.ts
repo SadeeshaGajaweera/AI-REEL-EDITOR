@@ -1,0 +1,81 @@
+export type LayoutStyle =
+  | "hero_behind"
+  | "top_header"
+  | "kinetic_pop"
+  | "glass_pill"
+  | "motion_card"
+  | "broll_float";
+
+export type MotionType =
+  | "face_zoom_in"
+  | "face_zoom_out"
+  | "face_pan"
+  | "broll_float"
+  | "dynamic_tilt";
+
+export interface WordTiming {
+  word: string;
+  start: number;
+  end: number;
+  highlight: boolean;
+}
+
+export interface TimelineSegment {
+  id: number;
+  start: number;
+  end: number;
+  text: string;
+  header_text?: string;
+  image_prompt?: string;
+  bg_image_url?: string;
+  badge?: string;
+  emphasis_words?: string[];
+  accent_color: "orange" | "green";
+  text_hex?: string;
+  highlight_hex?: string;
+  text_x?: number;
+  text_y?: number;
+  font_scale?: number;
+  bg_theme?: string;
+  icon_type?: string;
+  layout_style: LayoutStyle;
+  sfx: string;
+  visual_cue: string;
+  words: WordTiming[];
+  clip_index: number;
+  clip_filename: string;
+  clip_url: string;
+  trim_start: number;
+  trim_end: number;
+  motion_type: MotionType;
+  has_face: boolean;
+  face_center: { x: number; y: number };
+  reason?: string;
+}
+
+export interface ClipInfo {
+  clip_index: number;
+  filename: string;
+  url: string;
+  duration: number;
+  has_face: boolean;
+  avg_face_center: { x: number; y: number };
+  sharpness_score: number;
+}
+
+export interface TimelineData {
+  project_id: string;
+  project_name?: string;
+  updated_at?: number;
+  width: number;
+  height: number;
+  fps: number;
+  duration_sec: number;
+  duration_frames: number;
+  language_detected: string;
+  sinhala_font?: string;
+  audio_url: string;
+  sfx_events: Array<{ time: number; sfx: string; volume: number }>;
+  clips: ClipInfo[];
+  segments: TimelineSegment[];
+}

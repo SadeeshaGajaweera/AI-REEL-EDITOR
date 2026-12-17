@@ -1,0 +1,447 @@
+import json
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from .config import FRONTEND_DIR, WORKSPACE_DIR
+from .face_tracker import analyze_clip, extract_key_frames
+from .gemini_analyzer import (
+    analyze_audio_with_gemini,
+    analyze_silent_clips_with_gemini,
+    generate_scene_images_with_gemini,
+    select_best_clips_with_gemini,
+    test_gemini_connection,
+)
+from .sfx_generator import ensure_sfx_library
+from .timeline_builder import (
+    build_project_timeline,
+    create_silent_wav,
+    extract_audio_from_video,
+    get_media_duration,
+    normalize_video_clip,
+)
+
+app = FastAPI(title="AI Auto Reel Editor")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# In-memory job status store (persisted to status.json per project)
+_STATUS: Dict[str, Dict[str, Any]] = {}
+
+
+def _set_status(project_id: str, state: str, progress: int, message: str, error: str = "") -> None:
+    payload = {
+        "project_id": project_id,
+        "state": state,
+        "progress": progress,
+        "message": message,
+        "error": error,
+    }
+    _STATUS[project_id] = payload
+    proj_dir = WORKSPACE_DIR / project_id
+    if proj_dir.exists():
+        (proj_dir / "status.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _get_status(project_id: str) -> Dict[str, Any]:
+    if project_id in _STATUS:
+        return _STATUS[project_id]
+    status_file = WORKSPACE_DIR / project_id / "status.json"
+    if status_file.exists():
+        return json.loads(status_file.read_text(encoding="utf-8"))
+    raise HTTPException(status_code=404, detail="Project not found")
+
+
+@app.on_event("startup")
+def startup_event() -> None:
+    ensure_sfx_library()
+
+
+_SETTINGS_FILE = WORKSPACE_DIR / "settings.json"
+
+
+def _load_settings() -> Dict[str, Any]:
+    if _SETTINGS_FILE.exists():
+        try:
+            return json.loads(_SETTINGS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+
+def _save_settings(data: Dict[str, Any]) -> None:
+    existing = _load_settings()
+    existing.update(data)
+    _SETTINGS_FILE.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+
+
+@app.get("/api/health")
+def health() -> Dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/settings")
+def get_settings() -> Dict[str, Any]:
+    s = _load_settings()
+    return {
+        "api_key": s.get("api_key", ""),
+        "connected_model": s.get("connected_model", ""),
+    }
+
+
+@app.post("/api/test-key")
+def test_key(api_key: str = Form(...)) -> Dict[str, Any]:
+    cleaned = api_key.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Gemini API key is required.")
+    try:
+        res = test_gemini_connection(cleaned)
+        _save_settings({"api_key": cleaned, "connected_model": res.get("model", "")})
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _run_analysis_pipeline(
+    project_id: str,
+    api_key: str,
+    style_hint: str,
+    sinhala_font: str,
+    enhance_mode: str,
+    script_text: str,
+    base_url: str,
+    raw_audio_path: Optional[Path],
+    raw_clip_paths: List[Path],
+) -> None:
+    proj_dir = WORKSPACE_DIR / project_id
+    raw_dir = proj_dir / "raw"
+    media_dir = proj_dir / "media"
+    frames_dir = proj_dir / "keyframes"
+
+    try:
+        _set_status(project_id, "processing", 10, "Measuring audio, enhancing quality & normalizing clips...")
+
+        clips_meta: List[Dict[str, Any]] = []
+        total_clips = max(1, len(raw_clip_paths))
+
+        for i, src_path in enumerate(raw_clip_paths):
+            pct = 15 + int((i / total_clips) * 25)
+            _set_status(project_id, "processing", pct, f"Enhancing & analyzing faces in clip {i + 1}/{total_clips}...")
+            norm_name = f"clip_{i}.mp4"
+            norm_path = media_dir / norm_name
+            normalize_video_clip(src_path, norm_path, enhance_mode=enhance_mode)
+
+            analysis = analyze_clip(norm_path, sample_fps=4.0)
+            keyframes = extract_key_frames(norm_path, frames_dir, f"clip_{i}", num_frames=4)
+            clips_meta.append({
+                "clip_index": i,
+                "filename": src_path.name,
+                "norm_filename": norm_name,
+                "norm_path": norm_path,
+                "analysis": analysis,
+                "keyframes": keyframes,
+            })
+
+        # Handle raw video without separate audio file
+        is_silent_video = False
+        if raw_audio_path is None:
+            extracted_wav = raw_dir / "extracted_audio.wav"
+            found_audio = False
+            for src_path in raw_clip_paths:
+                if extract_audio_from_video(src_path, extracted_wav):
+                    found_audio = True
+                    break
+            if found_audio:
+                raw_audio_path = extracted_wav
+            else:
+                is_silent_video = True
+                total_clip_dur = min(45.0, max(3.0, sum(c["analysis"]["duration"] for c in clips_meta)))
+                raw_audio_path = create_silent_wav(raw_dir / "silent_audio.wav", total_clip_dur)
+
+        audio_duration = get_media_duration(raw_audio_path)
+
+        _set_status(project_id, "processing", 48, "Gemini AI transcribing & designing kinetic subtitles...")
+        if is_silent_video:
+            audio_plan = analyze_silent_clips_with_gemini(
+                api_key=api_key,
+                clips_info=clips_meta,
+                total_duration=audio_duration,
+                style_hint=style_hint,
+            )
+        else:
+            audio_plan = analyze_audio_with_gemini(
+                api_key=api_key,
+                audio_path=raw_audio_path,
+                audio_duration=audio_duration,
+                style_hint=style_hint,
+                script_text=script_text,
+            )
+
+        _set_status(project_id, "processing", 66, "Gemini AI selecting best footage & face-tracking moments...")
+        enriched_segments = select_best_clips_with_gemini(
+            api_key=api_key,
+            clips_info=clips_meta,
+            segments=audio_plan["segments"],
+        )
+
+        _set_status(project_id, "processing", 78, "Generating AI background & icon visuals with Gemini...")
+        enriched_segments = generate_scene_images_with_gemini(
+            api_key=api_key,
+            segments=enriched_segments,
+            media_dir=media_dir,
+            project_id=project_id,
+            base_url=base_url,
+            max_images=5,
+        )
+
+        _set_status(project_id, "processing", 90, "Mixing subtle SFX & building timeline...")
+        build_project_timeline(
+            project_id=project_id,
+            project_dir=proj_dir,
+            base_url=base_url,
+            raw_audio_path=raw_audio_path,
+            audio_duration=audio_duration,
+            language_detected=audio_plan.get("language_detected", "si-en"),
+            segments=enriched_segments,
+            clips_meta=clips_meta,
+            sinhala_font=sinhala_font,
+        )
+
+        _set_status(project_id, "ready", 100, "AI edit ready! Preview or render your final video.")
+    except Exception as exc:
+        _set_status(project_id, "error", 0, "Analysis failed", error=str(exc))
+
+
+@app.post("/api/analyze")
+async def analyze_project(
+    request: Request,
+    api_key: str = Form(...),
+    style_hint: str = Form("Viral Sinhala/English kinetic reel with face zoom, top headers & subtle SFX"),
+    sinhala_font: str = Form("gemunu"),
+    enhance_mode: str = Form("vibrant"),
+    script_text: str = Form(""),
+    audio: Optional[UploadFile] = File(None),
+    clips: List[UploadFile] = File(...),
+) -> Dict[str, Any]:
+    if not api_key.strip():
+        raise HTTPException(status_code=400, detail="Gemini API key is required.")
+    if not clips:
+        raise HTTPException(status_code=400, detail="Please upload at least one video clip.")
+
+    project_id = uuid.uuid4().hex[:10]
+    proj_dir = WORKSPACE_DIR / project_id
+    raw_dir = proj_dir / "raw"
+    media_dir = proj_dir / "media"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    media_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_audio_path: Optional[Path] = None
+    if audio is not None and audio.filename:
+        audio_ext = Path(audio.filename).suffix or ".mp3"
+        raw_audio_path = raw_dir / f"audio{audio_ext}"
+        with raw_audio_path.open("wb") as f:
+            shutil.copyfileobj(audio.file, f)
+
+    raw_clip_paths: List[Path] = []
+    for idx, clip in enumerate(clips):
+        ext = Path(clip.filename or f"clip_{idx}.mp4").suffix or ".mp4"
+        safe_name = f"raw_{idx}{ext}"
+        dst = raw_dir / safe_name
+        with dst.open("wb") as f:
+            shutil.copyfileobj(clip.file, f)
+        raw_clip_paths.append(dst)
+
+    base_url = str(request.base_url).rstrip("/")
+    _set_status(project_id, "processing", 5, "Files uploaded. Starting AI pipeline...")
+
+    thread = threading.Thread(
+        target=_run_analysis_pipeline,
+        args=(project_id, api_key.strip(), style_hint, sinhala_font, enhance_mode, script_text, base_url, raw_audio_path, raw_clip_paths),
+        daemon=True,
+    )
+    thread.start()
+
+    return {"project_id": project_id, "status": "processing"}
+
+
+@app.get("/api/projects")
+def list_projects() -> List[Dict[str, Any]]:
+    projects: List[Dict[str, Any]] = []
+    if not WORKSPACE_DIR.exists():
+        return projects
+    for pdir in WORKSPACE_DIR.iterdir():
+        if not pdir.is_dir():
+            continue
+        tl_path = pdir / "timeline.json"
+        if not tl_path.exists():
+            continue
+        try:
+            tl = json.loads(tl_path.read_text(encoding="utf-8"))
+            projects.append({
+                "project_id": pdir.name,
+                "project_name": tl.get("project_name") or f"Project {pdir.name[:6]}",
+                "duration_sec": tl.get("duration_sec", 0),
+                "segment_count": len(tl.get("segments") or []),
+                "updated_at": tl.get("updated_at") or int(tl_path.stat().st_mtime),
+                "has_rendered": (pdir / "final_reel.mp4").exists(),
+            })
+        except Exception:
+            continue
+    projects.sort(key=lambda x: x.get("updated_at", 0), reverse=True)
+    return projects
+
+
+@app.get("/api/projects/{project_id}/status")
+def project_status(project_id: str) -> Dict[str, Any]:
+    return _get_status(project_id)
+
+
+@app.get("/api/projects/{project_id}/timeline")
+def get_timeline(project_id: str) -> Dict[str, Any]:
+    tl_path = WORKSPACE_DIR / project_id / "timeline.json"
+    if not tl_path.exists():
+        raise HTTPException(status_code=404, detail="Timeline not ready yet")
+    return json.loads(tl_path.read_text(encoding="utf-8"))
+
+
+@app.put("/api/projects/{project_id}/timeline")
+def update_timeline(project_id: str, timeline: Dict[str, Any]) -> Dict[str, Any]:
+    tl_path = WORKSPACE_DIR / project_id / "timeline.json"
+    if not tl_path.exists():
+        raise HTTPException(status_code=404, detail="Project not found")
+    timeline["updated_at"] = int(time.time())
+    tl_path.write_text(json.dumps(timeline, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"status": "saved", "updated_at": timeline["updated_at"]}
+
+
+def _run_render_job(project_id: str) -> None:
+    proj_dir = WORKSPACE_DIR / project_id
+    tl_path = proj_dir / "timeline.json"
+    out_mp4 = proj_dir / "final_reel.mp4"
+
+    try:
+        _set_status(project_id, "rendering", 10, "Preparing safe-mode Remotion render...")
+        remotion_bin = FRONTEND_DIR / "node_modules" / ".bin" / "remotion.cmd"
+        exe = str(remotion_bin) if remotion_bin.exists() else "npx.cmd"
+        cmd = (
+            [exe]
+            if remotion_bin.exists()
+            else [exe, "remotion"]
+        ) + [
+            "render",
+            "src/remotion/index.ts",
+            "AutoReel",
+            str(out_mp4),
+            f"--props={str(tl_path)}",
+            "--gl=swiftshader",
+            "--concurrency=2",
+            "--timeout=120000",
+            "--overwrite",
+        ]
+        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(FRONTEND_DIR),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=creation_flags,
+        )
+        tail_lines: List[str] = []
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            clean = line.strip()
+            if not clean:
+                continue
+            tail_lines.append(clean)
+            if len(tail_lines) > 25:
+                tail_lines.pop(0)
+            if "Bundling" in clean:
+                _set_status(project_id, "rendering", 14, "Bundling animations & fonts...")
+            elif "Rendered " in clean:
+                # Parse e.g. "Rendered 120/900"
+                try:
+                    part = clean.split("Rendered ", 1)[1].split()[0].rstrip(",")
+                    cur, tot = part.split("/")
+                    pct = 18 + int((int(cur) / max(1, int(tot))) * 68)
+                    _set_status(project_id, "rendering", min(86, pct), f"Rendering frames ({cur}/{tot})...")
+                except Exception:
+                    pass
+            elif "Encoded " in clean:
+                _set_status(project_id, "rendering", 92, "Encoding final MP4...")
+
+        rc = proc.wait()
+        if rc != 0:
+            raise RuntimeError("\n".join(tail_lines[-10:]) or f"Remotion exited with code {rc}")
+
+        _set_status(project_id, "rendered", 100, "Final MP4 rendered successfully!")
+    except Exception as exc:
+        _set_status(project_id, "error", 0, "Render failed", error=str(exc))
+
+
+@app.post("/api/projects/{project_id}/render")
+def start_render(project_id: str) -> Dict[str, Any]:
+    tl_path = WORKSPACE_DIR / project_id / "timeline.json"
+    if not tl_path.exists():
+        raise HTTPException(status_code=404, detail="Timeline not found")
+
+    _set_status(project_id, "rendering", 5, "Starting Remotion MP4 render...")
+    thread = threading.Thread(target=_run_render_job, args=(project_id,), daemon=True)
+    thread.start()
+    return {"status": "rendering"}
+
+
+@app.get("/api/projects/{project_id}/media/{filename}")
+def get_project_media(project_id: str, filename: str) -> FileResponse:
+    media_path = (WORKSPACE_DIR / project_id / "media" / filename).resolve()
+    allowed_root = (WORKSPACE_DIR / project_id / "media").resolve()
+    if not str(media_path).startswith(str(allowed_root)) or not media_path.exists():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    return FileResponse(media_path)
+
+
+@app.get("/api/projects/{project_id}/download")
+def download_final_video(project_id: str) -> FileResponse:
+    out_mp4 = WORKSPACE_DIR / project_id / "final_reel.mp4"
+    if not out_mp4.exists():
+        raise HTTPException(status_code=404, detail="Rendered video not found")
+    return FileResponse(
+        out_mp4,
+        media_type="video/mp4",
+        filename=f"KinetixCut_{project_id}.mp4",
+    )
+
+
+@app.post("/api/projects/{project_id}/export-downloads")
+def export_to_downloads(project_id: str) -> Dict[str, Any]:
+    out_mp4 = WORKSPACE_DIR / project_id / "final_reel.mp4"
+    if not out_mp4.exists():
+        raise HTTPException(status_code=404, detail="Rendered video not found")
+    downloads_dir = Path.home() / "Downloads"
+    downloads_dir.mkdir(parents=True, exist_ok=True)
+    dest = downloads_dir / f"KinetixCut_{project_id}.mp4"
+    shutil.copy2(out_mp4, dest)
+    return {"saved": True, "path": str(dest)}
+
+
+# Serve built frontend if present
+dist_dir = FRONTEND_DIR / "dist"
+if dist_dir.exists():
+    app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
