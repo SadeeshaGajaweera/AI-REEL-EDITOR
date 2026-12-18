@@ -149,9 +149,9 @@ def analyze_clip(clip_path: Path, sample_fps: float = 2.0) -> Dict[str, Any]:
 
 
 def extract_key_frames(
-    clip_path: Path, out_dir: Path, prefix: str, num_frames: int = 4
+    clip_path: Path, out_dir: Path, prefix: str, num_frames: int = 2
 ) -> List[Dict[str, Any]]:
-    """Extract evenly spaced JPEG thumbnails from a clip for Gemini vision analysis."""
+    """Extract evenly spaced JPEG thumbnails from a clip for fast Gemini vision analysis."""
     out_dir.mkdir(parents=True, exist_ok=True)
     cap = cv2.VideoCapture(str(clip_path))
     if not cap.isOpened():
@@ -169,15 +169,15 @@ def extract_key_frames(
         ret, frame = cap.read()
         if not ret:
             continue
-        # Resize to 540px wide for fast API upload
-        scale = 540.0 / max(1, frame.shape[1])
+        # Resize to 360px wide for fast API upload on slow connections
+        scale = 360.0 / max(1, frame.shape[1])
         resized = cv2.resize(
             frame,
-            (540, max(1, int(frame.shape[0] * scale))),
+            (360, max(1, int(frame.shape[0] * scale))),
             interpolation=cv2.INTER_AREA,
         )
         out_path = out_dir / f"{prefix}_f{i}.jpg"
-        cv2.imwrite(str(out_path), resized, [cv2.IMWRITE_JPEG_QUALITY, 82])
+        cv2.imwrite(str(out_path), resized, [cv2.IMWRITE_JPEG_QUALITY, 75])
         extracted.append({
             "time": round(frac * duration, 2),
             "path": out_path,

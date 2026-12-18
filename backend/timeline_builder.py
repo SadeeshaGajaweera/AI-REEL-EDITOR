@@ -30,6 +30,20 @@ def extract_audio_from_video(video_path: Path, out_wav: Path) -> bool:
     return out_wav.exists() and out_wav.stat().st_size > 1000
 
 
+def create_lightweight_audio_for_ai(src_audio: Path, out_mp3: Path) -> Path:
+    """Create a tiny 32kbps mono MP3 for ultra-fast Gemini transcription without timeouts."""
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(src_audio),
+            "-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k",
+            str(out_mp3),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return out_mp3
+
+
 def create_silent_wav(out_wav: Path, duration: float) -> Path:
     subprocess.run(
         [

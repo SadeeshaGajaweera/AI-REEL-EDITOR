@@ -14,7 +14,7 @@ DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash"]
 def _make_client(api_key: str) -> genai.Client:
     return genai.Client(
         api_key=api_key.strip(),
-        http_options=types.HttpOptions(timeout=120_000),
+        http_options=types.HttpOptions(timeout=300_000),
     )
 
 

@@ -24,6 +24,7 @@ from .gemini_analyzer import (
 from .sfx_generator import ensure_sfx_library
 from .timeline_builder import (
     build_project_timeline,
+    create_lightweight_audio_for_ai,
     create_silent_wav,
     extract_audio_from_video,
     get_media_duration,
@@ -147,7 +148,7 @@ def _run_analysis_pipeline(
             normalize_video_clip(src_path, norm_path, enhance_mode=enhance_mode)
 
             analysis = analyze_clip(norm_path, sample_fps=2.0)
-            keyframes = extract_key_frames(norm_path, frames_dir, f"clip_{i}", num_frames=4)
+            keyframes = extract_key_frames(norm_path, frames_dir, f"clip_{i}", num_frames=2)
             clips_meta.append({
                 "clip_index": i,
                 "filename": src_path.name,
@@ -184,9 +185,14 @@ def _run_analysis_pipeline(
                 style_hint=style_hint,
             )
         else:
+            ai_audio_path = raw_dir / "ai_audio.mp3"
+            try:
+                create_lightweight_audio_for_ai(raw_audio_path, ai_audio_path)
+            except Exception:
+                ai_audio_path = raw_audio_path
             audio_plan = analyze_audio_with_gemini(
                 api_key=api_key,
-                audio_path=raw_audio_path,
+                audio_path=ai_audio_path,
                 audio_duration=audio_duration,
                 style_hint=style_hint,
                 script_text=script_text,
