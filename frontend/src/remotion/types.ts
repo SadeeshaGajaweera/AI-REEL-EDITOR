@@ -13,6 +13,8 @@ export type MotionType =
   | "broll_float"
   | "dynamic_tilt";
 
+export type SpeedEffect = "normal" | "slow_mo" | "speed_up" | "speed_ramp";
+
 export interface WordTiming {
   word: string;
   start: number;
@@ -48,6 +50,8 @@ export interface TimelineSegment {
   trim_start: number;
   trim_end: number;
   motion_type: MotionType;
+  speed_effect?: SpeedEffect;
+  playback_rate?: number;
   has_face: boolean;
   face_center: { x: number; y: number };
   reason?: string;

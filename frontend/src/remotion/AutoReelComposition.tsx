@@ -329,6 +329,7 @@ const FaceMotionVideo: React.FC<{
   const startFromFrame = Math.max(0, Math.round(segment.trim_start * 30));
   const { isRendering } = useRemotionEnvironment();
   const VideoComp = isRendering ? OffthreadVideo : Video;
+  const playbackRate = Math.min(2.5, Math.max(0.4, segment.playback_rate ?? 1.0));
 
   return (
     <AbsoluteFill
@@ -342,6 +343,7 @@ const FaceMotionVideo: React.FC<{
         <VideoComp
           src={segment.clip_url}
           startFrom={startFromFrame}
+          playbackRate={playbackRate}
           muted
           style={{
             width: "100%",

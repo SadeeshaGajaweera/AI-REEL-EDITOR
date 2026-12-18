@@ -192,7 +192,7 @@ def _run_analysis_pipeline(
                 script_text=script_text,
             )
 
-        _set_status(project_id, "processing", 66, "Gemini AI selecting best footage & face-tracking moments...")
+        _set_status(project_id, "processing", 66, "Gemini AI selecting best footage, face tracking & slow-mo/speed-up...")
         enriched_segments = select_best_clips_with_gemini(
             api_key=api_key,
             clips_info=clips_meta,

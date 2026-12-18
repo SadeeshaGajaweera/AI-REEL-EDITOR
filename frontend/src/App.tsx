@@ -1,18 +1,21 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Player } from "@remotion/player";
+import { Player, PlayerRef } from "@remotion/player";
 import {
+  CheckCircle2,
   Clapperboard,
   Download,
   FileText,
   Film,
   FolderOpen,
+  Gauge,
   KeyRound,
+  Loader2,
   Music,
   Save,
+  Scissors,
   Sparkles,
   Trash2,
   Upload,
-  UserCheck,
   Wand2,
   X,
 } from "lucide-react";
@@ -20,6 +23,7 @@ import { AutoReelComposition } from "./remotion/AutoReelComposition";
 import {
   LayoutStyle,
   MotionType,
+  SpeedEffect,
   TimelineData,
   TimelineSegment,
 } from "./remotion/types";
@@ -70,11 +74,21 @@ const MOTION_OPTIONS: Array<{ value: MotionType; label: string }> = [
   { value: "broll_float", label: "B-Roll Float" },
 ];
 
+const SPEED_OPTIONS: Array<{ value: number; label: string; effect: SpeedEffect }> = [
+  { value: 0.5, label: "0.5x Slow-Mo (Dramatic)", effect: "slow_mo" },
+  { value: 0.65, label: "0.65x Smooth Slow-Mo", effect: "slow_mo" },
+  { value: 0.75, label: "0.75x Light Slow-Mo", effect: "slow_mo" },
+  { value: 1.0, label: "1.0x Normal Speed", effect: "normal" },
+  { value: 1.25, label: "1.25x Crisp Fast", effect: "speed_up" },
+  { value: 1.5, label: "1.5x Speed Up", effect: "speed_up" },
+  { value: 2.0, label: "2.0x Hyper Fast", effect: "speed_up" },
+];
+
 const SINHALA_FONTS = [
   { value: "gemunu", label: "Gemunu Libre (Bold Viral)" },
-  { value: "abhaya", label: "Abhaya Libre (FM Abhaya Style)" },
+  { value: "abhaya", label: "Abhaya Libre (FM Abhaya)" },
   { value: "yaldevi", label: "Yaldevi (Modern Clean)" },
-  { value: "noto", label: "Noto Sans Sinhala (Classic)" },
+  { value: "noto", label: "Noto Sans Sinhala" },
 ];
 
 const COLOR_PRESETS = ["#FF7A00", "#22C55E", "#38BDF8", "#FF3B30", "#FACC15", "#A855F7"];
@@ -100,8 +114,16 @@ const BG_THEME_OPTIONS = [
   { value: "obsidian_gold", label: "Obsidian Gold" },
 ];
 
+const AUTOMATION_STAGES = [
+  { id: 1, minPct: 5, label: "1. Quality Enhance & Clip Normalize" },
+  { id: 2, minPct: 20, label: "2. Face Recognition & Framing" },
+  { id: 3, minPct: 45, label: "3. Gemini AI Audio & Text Sync" },
+  { id: 4, minPct: 62, label: "4. Slow-Mo, Speed-Up & Motion Cuts" },
+  { id: 5, minPct: 75, label: "5. AI Scene Visuals, Icons & SFX Mix" },
+];
+
 const KinetixCutLogo: React.FC = () => (
-  <svg width="30" height="30" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg width="28" height="28" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="kcGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#FF7A00" />
@@ -124,7 +146,7 @@ export default function App() {
     message: string;
   }>({ state: "idle", message: "" });
   const [styleHint, setStyleHint] = useState<string>(
-    "Viral Sinhala & English kinetic reel: fast cuts, two-tone highlights, top impact headers, face-centered zoom, AI background visuals, and subtle SFX"
+    "Viral Sinhala & English kinetic reel: fast cuts, slow-mo & speed-up pacing, two-tone highlights, top headers, face zoom, AI visuals, and subtle SFX"
   );
   const [sinhalaFont, setSinhalaFont] = useState<string>("gemunu");
   const [enhanceMode, setEnhanceMode] = useState<string>("vibrant");
@@ -134,6 +156,7 @@ export default function App() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [status, setStatus] = useState<JobStatus | null>(null);
   const [timeline, setTimeline] = useState<TimelineData | null>(null);
+  const [selectedSegId, setSelectedSegId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveToast, setSaveToast] = useState<string>("");
   const [downloadMsg, setDownloadMsg] = useState<string>("");
@@ -143,6 +166,7 @@ export default function App() {
   const audioInputRef = useRef<HTMLInputElement>(null);
   const clipsInputRef = useRef<HTMLInputElement>(null);
   const scriptInputRef = useRef<HTMLInputElement>(null);
+  const playerRef = useRef<PlayerRef>(null);
 
   useEffect(() => {
     localStorage.setItem("gemini_api_key", apiKey);
@@ -151,9 +175,7 @@ export default function App() {
   const fetchSavedProjects = async () => {
     try {
       const res = await fetch("/api/projects");
-      if (res.ok) {
-        setSavedProjects(await res.json());
-      }
+      if (res.ok) setSavedProjects(await res.json());
     } catch {
       // ignore
     }
@@ -163,7 +185,6 @@ export default function App() {
     fetchSavedProjects();
   }, []);
 
-  // Auto-load saved Gemini API key & connection status on startup
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -176,10 +197,7 @@ export default function App() {
 
         setApiKey(savedKey);
         if (data.connected_model) {
-          setKeyStatus({
-            state: "connected",
-            message: `Connected (${data.connected_model})`,
-          });
+          setKeyStatus({ state: "connected", message: `Connected (${data.connected_model})` });
           return;
         }
         const form = new FormData();
@@ -187,13 +205,10 @@ export default function App() {
         const testRes = await fetch("/api/test-key", { method: "POST", body: form });
         if (testRes.ok && !cancelled) {
           const testData = await testRes.json();
-          setKeyStatus({
-            state: "connected",
-            message: `Connected (${testData.model})`,
-          });
+          setKeyStatus({ state: "connected", message: `Connected (${testData.model})` });
         }
       } catch {
-        // ignore startup fetch errors
+        // ignore
       }
     })();
     return () => {
@@ -222,14 +237,9 @@ export default function App() {
     }
   };
 
-  // Poll job status while processing or rendering
   useEffect(() => {
     if (!projectId) return;
-    if (
-      status?.state === "ready" ||
-      status?.state === "rendered" ||
-      status?.state === "error"
-    ) {
+    if (status?.state === "ready" || status?.state === "rendered" || status?.state === "error") {
       return;
     }
 
@@ -245,13 +255,14 @@ export default function App() {
           if (tlRes.ok) {
             const tl: TimelineData = await tlRes.json();
             setTimeline(tl);
+            setSelectedSegId((prev) => prev ?? tl.segments[0]?.id ?? null);
             fetchSavedProjects();
           }
         }
       } catch {
-        // ignore transient poll errors
+        // ignore
       }
-    }, 1500);
+    }, 1200);
 
     return () => clearInterval(timer);
   }, [projectId, status?.state]);
@@ -265,23 +276,19 @@ export default function App() {
       const tl: TimelineData = await tlRes.json();
       setProjectId(pid);
       setTimeline(tl);
+      setSelectedSegId(tl.segments[0]?.id ?? null);
       setSinhalaFont(tl.sinhala_font || "gemunu");
       setDownloadMsg("");
       if (stRes.ok) {
         setStatus(await stRes.json());
       } else {
-        setStatus({
-          project_id: pid,
-          state: "ready",
-          progress: 100,
-          message: "Loaded saved project",
-        });
+        setStatus({ project_id: pid, state: "ready", progress: 100, message: "Loaded saved project" });
       }
       setProjectsOpen(false);
     }
   };
 
-  const handleAnalyze = async () => {
+  const handleAutomate = async () => {
     if (!apiKey.trim()) {
       alert("Please enter your Gemini API Key first.");
       return;
@@ -297,31 +304,27 @@ export default function App() {
     form.append("sinhala_font", sinhalaFont);
     form.append("enhance_mode", enhanceMode);
     form.append("script_text", scriptText);
-    if (audioFile) {
-      form.append("audio", audioFile);
-    }
+    if (audioFile) form.append("audio", audioFile);
     clipFiles.forEach((f) => form.append("clips", f));
 
     setTimeline(null);
+    setSelectedSegId(null);
     setDownloadMsg("");
     setStatus({
       project_id: "",
       state: "processing",
-      progress: 3,
-      message: "Uploading media to local backend...",
+      progress: 5,
+      message: "Uploading media & starting automated pipeline...",
     });
 
-    const res = await fetch("/api/analyze", {
-      method: "POST",
-      body: form,
-    });
+    const res = await fetch("/api/analyze", { method: "POST", body: form });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Upload failed" }));
       setStatus({
         project_id: "",
         state: "error",
         progress: 0,
-        message: "Failed to start analysis",
+        message: "Failed to start automation",
         error: err.detail || "Unknown error",
       });
       return;
@@ -330,10 +333,7 @@ export default function App() {
     setProjectId(data.project_id);
   };
 
-  const handleSegmentUpdate = (
-    segId: number,
-    patch: Partial<TimelineSegment>
-  ) => {
+  const handleSegmentUpdate = (segId: number, patch: Partial<TimelineSegment>) => {
     if (!timeline) return;
     const updatedSegments = timeline.segments.map((s) => {
       if (s.id !== segId) return s;
@@ -369,6 +369,9 @@ export default function App() {
       .filter((s) => s.id !== segId)
       .map((s, idx) => ({ ...s, id: idx + 1 }));
     setTimeline({ ...timeline, segments: filtered });
+    if (selectedSegId === segId) {
+      setSelectedSegId(filtered[0]?.id ?? null);
+    }
   };
 
   const handleSplitSegment = (segId: number, cursorPos: number) => {
@@ -380,8 +383,6 @@ export default function App() {
 
     let leftText = fullText.slice(0, cursorPos).trim();
     let rightText = fullText.slice(cursorPos).trim();
-
-    // If cursor is at very start/end, split at middle word boundary
     if (!leftText || !rightText) {
       const words = fullText.split(/\s+/).filter(Boolean);
       if (words.length < 2) return;
@@ -407,18 +408,8 @@ export default function App() {
       }));
     };
 
-    const seg1: TimelineSegment = {
-      ...seg,
-      end: splitTime,
-      text: leftText,
-      words: buildWords(leftTokens, seg.start, splitTime),
-    };
-    const seg2: TimelineSegment = {
-      ...seg,
-      start: splitTime,
-      text: rightText,
-      words: buildWords(rightTokens, splitTime, seg.end),
-    };
+    const seg1: TimelineSegment = { ...seg, end: splitTime, text: leftText, words: buildWords(leftTokens, seg.start, splitTime) };
+    const seg2: TimelineSegment = { ...seg, start: splitTime, text: rightText, words: buildWords(rightTokens, splitTime, seg.end) };
 
     const nextSegments = [
       ...timeline.segments.slice(0, targetIdx),
@@ -453,12 +444,7 @@ export default function App() {
     if (!projectId || !timeline) return;
     await handleSaveTimeline();
     setDownloadMsg("");
-    setStatus({
-      project_id: projectId,
-      state: "rendering",
-      progress: 5,
-      message: "Starting Remotion MP4 render...",
-    });
+    setStatus({ project_id: projectId, state: "rendering", progress: 5, message: "Starting safe-mode MP4 export..." });
     await fetch(`/api/projects/${projectId}/render`, { method: "POST" });
   };
 
@@ -466,12 +452,8 @@ export default function App() {
     if (!projectId) return;
     setDownloadMsg("Saving MP4...");
     try {
-      // 1. Native pywebview Save As dialog when running in desktop app
       if (window.pywebview?.api?.save_mp4) {
-        const res = await window.pywebview.api.save_mp4(
-          projectId,
-          timeline?.project_name || `KinetixCut_${projectId}`
-        );
+        const res = await window.pywebview.api.save_mp4(projectId, timeline?.project_name || `KinetixCut_${projectId}`);
         if (res.cancelled) {
           setDownloadMsg("");
           return;
@@ -481,18 +463,12 @@ export default function App() {
           return;
         }
       }
-
-      // 2. Fallback: copy directly to user's Downloads folder via backend
-      const expRes = await fetch(`/api/projects/${projectId}/export-downloads`, {
-        method: "POST",
-      });
+      const expRes = await fetch(`/api/projects/${projectId}/export-downloads`, { method: "POST" });
       if (expRes.ok) {
         const data = await expRes.json();
         setDownloadMsg(`Saved to Downloads: ${data.path}`);
         return;
       }
-
-      // 3. Browser fallback
       window.open(`/api/projects/${projectId}/download`, "_blank");
       setDownloadMsg("Download started in browser.");
     } catch {
@@ -500,38 +476,71 @@ export default function App() {
     }
   };
 
-  const isBusy =
-    status?.state === "processing" || status?.state === "rendering";
+  const selectAndSeekSegment = (seg: TimelineSegment) => {
+    setSelectedSegId(seg.id);
+    const fps = timeline?.fps || 30;
+    playerRef.current?.seekTo(Math.max(0, Math.round(seg.start * fps)));
+  };
+
+  const isBusy = status?.state === "processing" || status?.state === "rendering";
+  const selectedSeg =
+    timeline?.segments.find((s) => s.id === selectedSegId) ||
+    timeline?.segments[0] ||
+    null;
+  const totalDur = Math.max(1, timeline?.duration_sec || 10);
 
   return (
     <div className="app-shell">
+      {/* CAPCUT-STYLE TOP STUDIO BAR */}
       <header className="topbar">
         <div className="brand">
           <KinetixCutLogo />
-          <span style={{ fontSize: 18, letterSpacing: "-0.02em" }}>
-            Kinetix<span style={{ color: "#ff7a00" }}>Cut</span>
+          <span style={{ fontSize: 17, letterSpacing: "-0.02em" }}>
+            Kinetix<span style={{ color: "#00e5ff" }}>Cut</span>
           </span>
-          <span className="pill pill-orange">Auto Kinetic Studio</span>
+          <span className="pill pill-cyan">CapCut-Style AI Studio</span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {saveToast && (
-            <span style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>
-              {saveToast}
-            </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {timeline && (
+            <input
+              className="input"
+              style={{ width: 190, padding: "6px 10px", fontSize: 12 }}
+              value={timeline.project_name || ""}
+              placeholder="Project Name..."
+              onChange={(e) => setTimeline({ ...timeline, project_name: e.target.value })}
+            />
           )}
+          {saveToast && <span style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>{saveToast}</span>}
           <button
             type="button"
             className="btn btn-ghost"
-            style={{ padding: "7px 12px", fontSize: 12 }}
             onClick={() => {
               fetchSavedProjects();
               setProjectsOpen((v) => !v);
             }}
           >
-            <FolderOpen size={14} color="#ff7a00" />
-            Saved Projects ({savedProjects.length})
+            <FolderOpen size={14} color="#00e5ff" />
+            Projects ({savedProjects.length})
           </button>
+          {timeline && (
+            <>
+              <button className="btn btn-ghost" disabled={saving || isBusy} onClick={handleSaveTimeline}>
+                <Save size={14} />
+                {saving ? "Saving..." : "Save"}
+              </button>
+              <button className="btn btn-cyan" disabled={isBusy} onClick={handleRender}>
+                <Sparkles size={14} />
+                {status?.state === "rendering" ? `Exporting ${status.progress}%` : "Export MP4"}
+              </button>
+              {status?.state === "rendered" && projectId && (
+                <button type="button" className="btn btn-primary" onClick={handleDownloadMp4}>
+                  <Download size={14} />
+                  Download
+                </button>
+              )}
+            </>
+          )}
         </div>
       </header>
 
@@ -540,7 +549,7 @@ export default function App() {
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(0,0,0,0.65)",
+            background: "rgba(0,0,0,0.7)",
             zIndex: 50,
             display: "flex",
             justifyContent: "center",
@@ -551,47 +560,30 @@ export default function App() {
           <div className="card" style={{ width: "100%", maxWidth: 560, maxHeight: "80vh" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div className="card-title">
-                <FolderOpen size={15} color="#ff7a00" />
+                <FolderOpen size={15} color="#00e5ff" />
                 Saved Projects (Re-Edit Anytime)
               </div>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                style={{ padding: "6px 10px" }}
-                onClick={() => setProjectsOpen(false)}
-              >
+              <button type="button" className="btn btn-ghost" style={{ padding: "6px 10px" }} onClick={() => setProjectsOpen(false)}>
                 <X size={14} />
               </button>
             </div>
             <div style={{ overflowY: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
               {savedProjects.length === 0 ? (
-                <div style={{ fontSize: 13, color: "var(--muted)" }}>
-                  No saved projects yet. Create your first edit!
-                </div>
+                <div style={{ fontSize: 13, color: "var(--muted)" }}>No saved projects yet.</div>
               ) : (
                 savedProjects.map((p) => (
                   <div
                     key={p.project_id}
                     className="segment-item"
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
+                    style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
                   >
                     <div>
                       <div style={{ fontWeight: 700, fontSize: 14 }}>{p.project_name}</div>
                       <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
-                        {p.duration_sec.toFixed(1)}s • {p.segment_count} scenes{" "}
-                        {p.has_rendered ? "• MP4 Ready" : ""}
+                        {p.duration_sec.toFixed(1)}s • {p.segment_count} clips {p.has_rendered ? "• MP4 Ready" : ""}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      style={{ padding: "8px 14px", fontSize: 12 }}
-                      onClick={() => handleOpenProject(p.project_id)}
-                    >
+                    <button type="button" className="btn btn-cyan" style={{ padding: "7px 12px" }} onClick={() => handleOpenProject(p.project_id)}>
                       Open & Re-Edit
                     </button>
                   </div>
@@ -602,660 +594,506 @@ export default function App() {
         </div>
       )}
 
-      <main className="workspace-grid">
-        {/* LEFT: Upload & AI Controls */}
-        <section className="card">
-          <div className="card-title">
-            <Sparkles size={15} color="#ff7a00" />
-            1. Media & Gemini AI Setup
-          </div>
-
-          <div>
-            <label className="field-label">
-              <KeyRound size={12} style={{ verticalAlign: "middle", marginRight: 5 }} />
-              Gemini API Key
-            </label>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
-                className="input"
-                type="password"
-                placeholder="AIzaSy..."
-                value={apiKey}
-                onChange={(e) => {
-                  setApiKey(e.target.value);
-                  if (keyStatus.state !== "idle") setKeyStatus({ state: "idle", message: "" });
-                }}
-              />
-              <button
-                type="button"
-                className="btn btn-green"
-                style={{ whiteSpace: "nowrap", padding: "10px 14px" }}
-                disabled={keyStatus.state === "checking"}
-                onClick={handleConnectKey}
-              >
-                {keyStatus.state === "checking" ? "..." : "Connect"}
-              </button>
-            </div>
-            {keyStatus.message && (
-              <div
-                style={{
-                  fontSize: 11,
-                  marginTop: 6,
-                  color:
-                    keyStatus.state === "connected"
-                      ? "#4ade80"
-                      : keyStatus.state === "error"
-                      ? "#f87171"
-                      : "var(--muted)",
-                }}
-              >
-                {keyStatus.message}
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label className="field-label">Style & Subtitle Prompt</label>
-            <textarea
-              className="textarea"
-              rows={3}
-              value={styleHint}
-              onChange={(e) => setStyleHint(e.target.value)}
-            />
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <div>
-              <label className="field-label">Sinhala Font Style</label>
-              <select
-                className="select"
-                value={sinhalaFont}
-                onChange={(e) => {
-                  const nextFont = e.target.value;
-                  setSinhalaFont(nextFont);
-                  if (timeline) {
-                    setTimeline({ ...timeline, sinhala_font: nextFont });
-                  }
-                }}
-              >
-                {SINHALA_FONTS.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
+      <div className="studio-main">
+        {/* UPPER 3-PANE CAPCUT WORKSPACE */}
+        <main className="workspace-grid">
+          {/* LEFT: MEDIA BIN & AUTOMATE CONTROLS */}
+          <section className="card card-scroll">
+            <div className="card-title">
+              <Sparkles size={14} color="#00e5ff" />
+              Media Bin & AI Automate
             </div>
 
             <div>
-              <label className="field-label">Video Quality Enhancer</label>
-              <select
-                className="select"
-                value={enhanceMode}
-                onChange={(e) => setEnhanceMode(e.target.value)}
-              >
-                <option value="vibrant">Vibrant Pro Enhance</option>
-                <option value="cinematic">Cinematic Contrast</option>
-                <option value="original">Natural (Original)</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <label className="field-label" style={{ marginBottom: 0 }}>
-                <FileText size={12} style={{ verticalAlign: "middle", marginRight: 5 }} />
-                Script / Lyrics Text (Optional — for exact sync)
+              <label className="field-label">
+                <KeyRound size={11} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                Gemini API Key
               </label>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                style={{ padding: "3px 8px", fontSize: 11 }}
-                onClick={() => scriptInputRef.current?.click()}
-              >
-                Upload .txt
-              </button>
-              <input
-                ref={scriptInputRef}
-                type="file"
-                accept=".txt,.srt,.md,text/plain"
-                hidden
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    setScriptText(await file.text());
-                  }
-                }}
-              />
-            </div>
-            <textarea
-              className="textarea"
-              rows={2}
-              placeholder="Paste Sinhala/English script here or upload a .txt file to sync exact words to audio..."
-              value={scriptText}
-              onChange={(e) => setScriptText(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="field-label">
-              <Music size={12} style={{ verticalAlign: "middle", marginRight: 5 }} />
-              Audio Track (Optional — uses raw video audio if empty)
-            </label>
-            <div
-              className="dropzone"
-              onClick={() => audioInputRef.current?.click()}
-            >
-              <Upload size={18} color="#ff7a00" />
-              <div style={{ fontSize: 12, marginTop: 6 }}>
-                {audioFile ? audioFile.name : "Click to upload MP3 / WAV / M4A"}
-              </div>
-              <input
-                ref={audioInputRef}
-                type="file"
-                accept="audio/*"
-                hidden
-                onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="field-label">
-              <Film size={12} style={{ verticalAlign: "middle", marginRight: 5 }} />
-              Raw Video Clips ({clipFiles.length} selected)
-            </label>
-            <div
-              className="dropzone"
-              onClick={() => clipsInputRef.current?.click()}
-            >
-              <Clapperboard size={18} color="#22c55e" />
-              <div style={{ fontSize: 12, marginTop: 6 }}>
-                {clipFiles.length > 0
-                  ? clipFiles.map((f) => f.name).join(", ")
-                  : "Click to select multiple MP4 / MOV clips"}
-              </div>
-              <input
-                ref={clipsInputRef}
-                type="file"
-                accept="video/*"
-                multiple
-                hidden
-                onChange={(e) =>
-                  setClipFiles(Array.from(e.target.files || []))
-                }
-              />
-            </div>
-          </div>
-
-          <button
-            className="btn btn-primary"
-            disabled={isBusy}
-            onClick={handleAnalyze}
-          >
-            <Wand2 size={16} />
-            {status?.state === "processing"
-              ? "AI Editing in Progress..."
-              : "Auto-Edit with Gemini AI"}
-          </button>
-
-          {status && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div className="progress-bar-wrap">
-                <div
-                  className="progress-bar-fill"
-                  style={{ width: `${status.progress}%` }}
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="input"
+                  type="password"
+                  placeholder="AIzaSy..."
+                  value={apiKey}
+                  onChange={(e) => {
+                    setApiKey(e.target.value);
+                    if (keyStatus.state !== "idle") setKeyStatus({ state: "idle", message: "" });
+                  }}
                 />
+                <button
+                  type="button"
+                  className="btn btn-green"
+                  style={{ whiteSpace: "nowrap", padding: "8px 12px" }}
+                  disabled={keyStatus.state === "checking"}
+                  onClick={handleConnectKey}
+                >
+                  {keyStatus.state === "checking" ? "..." : "Connect"}
+                </button>
               </div>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                {status.message} ({status.progress}%)
-              </div>
-              {status.error && (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "#f87171",
-                    background: "rgba(248,113,113,0.1)",
-                    padding: 8,
-                    borderRadius: 8,
-                    wordBreak: "break-word",
+              {keyStatus.message && (
+                <div style={{ fontSize: 11, marginTop: 4, color: keyStatus.state === "connected" ? "#4ade80" : "#f87171" }}>
+                  {keyStatus.message}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div>
+                <label className="field-label">Sinhala Font</label>
+                <select
+                  className="select"
+                  value={sinhalaFont}
+                  onChange={(e) => {
+                    const nextFont = e.target.value;
+                    setSinhalaFont(nextFont);
+                    if (timeline) setTimeline({ ...timeline, sinhala_font: nextFont });
                   }}
                 >
-                  {status.error}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* CENTER: Live 9:16 Remotion Preview & Render */}
-        <section className="card preview-stage">
-          <div
-            style={{
-              width: "100%",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 10,
-            }}
-          >
-            <div className="card-title">
-              <Film size={15} color="#22c55e" />
-              2. Live 9:16 Kinetic Preview
-            </div>
-            {timeline && (
-              <input
-                className="input"
-                style={{ maxWidth: 210, padding: "6px 10px", fontSize: 12 }}
-                value={timeline.project_name || ""}
-                placeholder="Project Name..."
-                onChange={(e) =>
-                  setTimeline({ ...timeline, project_name: e.target.value })
-                }
-              />
-            )}
-          </div>
-
-          <div className="phone-frame">
-            {timeline ? (
-              <Player
-                component={AutoReelComposition}
-                inputProps={timeline as unknown as Record<string, unknown>}
-                durationInFrames={Math.max(1, timeline.duration_frames)}
-                compositionWidth={1080}
-                compositionHeight={1920}
-                fps={timeline.fps || 30}
-                controls
-                loop
-                style={{ width: "100%", height: "100%" }}
-              />
-            ) : (
-              <div
-                style={{
-                  height: "100%",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: 24,
-                  textAlign: "center",
-                  color: "var(--muted)",
-                  fontSize: 13,
-                }}
-              >
-                Upload your raw video clips (and optional audio) and click{" "}
-                <strong style={{ color: "#fff", marginTop: 4 }}>
-                  Auto-Edit with Gemini AI
-                </strong>{" "}
-                to preview your kinetic reel here.
+                  {SINHALA_FONTS.map((f) => (
+                    <option key={f.value} value={f.value}>{f.label}</option>
+                  ))}
+                </select>
               </div>
-            )}
-          </div>
+              <div>
+                <label className="field-label">Quality Enhancer</label>
+                <select className="select" value={enhanceMode} onChange={(e) => setEnhanceMode(e.target.value)}>
+                  <option value="vibrant">Vibrant Pro</option>
+                  <option value="cinematic">Cinematic</option>
+                  <option value="original">Original</option>
+                </select>
+              </div>
+            </div>
 
-          {timeline && (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 8,
-                width: "100%",
-              }}
-            >
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
-                <button
-                  className="btn btn-ghost"
-                  disabled={saving || isBusy}
-                  onClick={handleSaveTimeline}
-                >
-                  <Save size={15} />
-                  {saving ? "Saving..." : "Save Project"}
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                <label className="field-label" style={{ marginBottom: 0 }}>
+                  <FileText size={11} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                  Script Text (Optional)
+                </label>
+                <button type="button" className="btn btn-ghost" style={{ padding: "2px 8px", fontSize: 10 }} onClick={() => scriptInputRef.current?.click()}>
+                  Upload .txt
                 </button>
+                <input
+                  ref={scriptInputRef}
+                  type="file"
+                  accept=".txt,.srt,.md,text/plain"
+                  hidden
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) setScriptText(await file.text());
+                  }}
+                />
+              </div>
+              <textarea
+                className="textarea"
+                rows={2}
+                placeholder="Paste script or upload .txt..."
+                value={scriptText}
+                onChange={(e) => setScriptText(e.target.value)}
+              />
+            </div>
 
-                <button
-                  className="btn btn-green"
-                  disabled={isBusy}
-                  onClick={handleRender}
-                >
-                  <Sparkles size={15} />
-                  {status?.state === "rendering"
-                    ? "Rendering MP4..."
-                    : "Render Final MP4"}
-                </button>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div className="dropzone" onClick={() => audioInputRef.current?.click()}>
+                <Music size={15} color="#00e5ff" />
+                <div style={{ fontSize: 11, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {audioFile ? audioFile.name : "Audio (Optional)"}
+                </div>
+                <input ref={audioInputRef} type="file" accept="audio/*" hidden onChange={(e) => setAudioFile(e.target.files?.[0] || null)} />
+              </div>
 
-                {status?.state === "rendered" && projectId && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={handleDownloadMp4}
-                  >
-                    <Download size={15} />
-                    Download MP4
-                  </button>
+              <div className="dropzone" onClick={() => clipsInputRef.current?.click()}>
+                <Clapperboard size={15} color="#ff7a00" />
+                <div style={{ fontSize: 11, marginTop: 4 }}>
+                  {clipFiles.length > 0 ? `${clipFiles.length} Clips Ready` : "Video Clips *"}
+                </div>
+                <input ref={clipsInputRef} type="file" accept="video/*" multiple hidden onChange={(e) => setClipFiles(Array.from(e.target.files || []))} />
+              </div>
+            </div>
+
+            <div>
+              <label className="field-label">Automation Style Prompt</label>
+              <textarea className="textarea" rows={2} value={styleHint} onChange={(e) => setStyleHint(e.target.value)} />
+            </div>
+
+            <button className="btn btn-primary" style={{ padding: "12px 16px", fontSize: 13 }} disabled={isBusy} onClick={handleAutomate}>
+              <Wand2 size={16} />
+              {status?.state === "processing" ? `Automating Edit (${status.progress}%)...` : "Automate Edit"}
+            </button>
+
+            {status && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <div className="progress-bar-wrap">
+                  <div className="progress-bar-fill" style={{ width: `${status.progress}%` }} />
+                </div>
+                <div style={{ fontSize: 11, color: "var(--muted)" }}>{status.message} ({status.progress}%)</div>
+                {status.error && (
+                  <div style={{ fontSize: 11, color: "#f87171", background: "rgba(248,113,113,0.1)", padding: 7, borderRadius: 8 }}>
+                    {status.error}
+                  </div>
                 )}
               </div>
-              {downloadMsg && (
-                <div style={{ fontSize: 12, color: "#4ade80", textAlign: "center" }}>
-                  {downloadMsg}
+            )}
+          </section>
+
+          {/* CENTER: 9:16 PLAYER + LIVE AUTO-EDIT VISUALIZER */}
+          <section className="card preview-stage">
+            <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div className="card-title">
+                <Film size={14} color="#22c55e" />
+                Player • 9:16 Canvas
+              </div>
+              <span className="pill">1080×1920 • 30fps</span>
+            </div>
+
+            <div className="phone-frame">
+              {status?.state === "processing" ? (
+                <div className="pipeline-box">
+                  <div style={{ fontSize: 13, fontWeight: 800, color: "#00e5ff", textAlign: "center", marginBottom: 4 }}>
+                    Auto-Editing Your Reel...
+                  </div>
+                  {AUTOMATION_STAGES.map((st, idx) => {
+                    const nextMin = AUTOMATION_STAGES[idx + 1]?.minPct ?? 100;
+                    const isDone = status.progress >= nextMin;
+                    const isActive = status.progress >= st.minPct && !isDone;
+                    return (
+                      <div key={st.id} className={`pipeline-step ${isDone ? "done" : isActive ? "active" : ""}`}>
+                        {isDone ? (
+                          <CheckCircle2 size={14} color="#4ade80" />
+                        ) : isActive ? (
+                          <Loader2 size={14} color="#00e5ff" />
+                        ) : (
+                          <span style={{ width: 14, textAlign: "center", opacity: 0.4 }}>•</span>
+                        )}
+                        <span>{st.label}</span>
+                      </div>
+                    );
+                  })}
+                  <div className="progress-bar-wrap" style={{ marginTop: 6 }}>
+                    <div className="progress-bar-fill" style={{ width: `${status.progress}%` }} />
+                  </div>
+                  <div style={{ fontSize: 11, color: "var(--muted)", textAlign: "center" }}>
+                    {status.message}
+                  </div>
+                </div>
+              ) : timeline ? (
+                <Player
+                  ref={playerRef}
+                  component={AutoReelComposition}
+                  inputProps={timeline as unknown as Record<string, unknown>}
+                  durationInFrames={Math.max(1, timeline.duration_frames)}
+                  compositionWidth={1080}
+                  compositionHeight={1920}
+                  fps={timeline.fps || 30}
+                  controls
+                  loop
+                  style={{ width: "100%", height: "100%" }}
+                />
+              ) : (
+                <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "var(--muted)", fontSize: 12 }}>
+                  <Upload size={26} color="#00e5ff" style={{ marginBottom: 10 }} />
+                  Upload raw video clips and click <strong style={{ color: "#fff", marginTop: 4 }}>Automate Edit</strong> to watch the AI build your reel.
                 </div>
               )}
             </div>
-          )}
-        </section>
 
-        {/* RIGHT: Segment & Face-Motion Timeline Editor */}
-        <section className="card">
-          <div className="card-title">
-            <UserCheck size={15} color="#ff7a00" />
-            3. Timeline, Texts & Color Editor
+            {downloadMsg && (
+              <div style={{ fontSize: 12, color: "#4ade80", textAlign: "center" }}>{downloadMsg}</div>
+            )}
+          </section>
+
+          {/* RIGHT: SELECTED CLIP & TEXT INSPECTOR */}
+          <section className="card card-scroll">
+            <div className="card-title">
+              <Scissors size={14} color="#ff7a00" />
+              Inspector {selectedSeg ? `• Clip #${selectedSeg.id}` : ""}
+            </div>
+
+            {!selectedSeg || !timeline ? (
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                Select any clip or subtitle block on the bottom timeline to edit text, speed (slow-mo / fast), colors, icons, and motion.
+              </div>
+            ) : (
+              <div className="segment-item">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                    <input
+                      className="input"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={selectedSeg.start}
+                      onChange={(e) => handleSegmentUpdate(selectedSeg.id, { start: Math.max(0, Number(e.target.value)) })}
+                      style={{ width: 58, padding: "4px 6px" }}
+                    />
+                    <span>–</span>
+                    <input
+                      className="input"
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      value={selectedSeg.end}
+                      onChange={(e) => handleSegmentUpdate(selectedSeg.id, { end: Math.max(selectedSeg.start + 0.1, Number(e.target.value)) })}
+                      style={{ width: 58, padding: "4px 6px" }}
+                    />
+                    <span>s</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    {selectedSeg.has_face && <span className="pill pill-face">Face</span>}
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      title="Delete segment"
+                      style={{ padding: "4px 7px", color: "#f87171", borderColor: "rgba(248,113,113,0.3)" }}
+                      onClick={() => handleDeleteSegment(selectedSeg.id)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  className="input"
+                  value={selectedSeg.text}
+                  onChange={(e) => handleSegmentUpdate(selectedSeg.id, { text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const pos = e.currentTarget.selectionStart ?? Math.floor(selectedSeg.text.length / 2);
+                      handleSplitSegment(selectedSeg.id, pos);
+                    }
+                  }}
+                />
+                <div style={{ fontSize: 10, color: "var(--muted)", marginTop: -4 }}>
+                  Press <strong>Enter</strong> inside text to split into two parts
+                </div>
+
+                {selectedSeg.layout_style === "top_header" && (
+                  <input
+                    className="input"
+                    placeholder="Top Header Text (e.g. NO FEES)"
+                    value={selectedSeg.header_text || ""}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { header_text: e.target.value })}
+                  />
+                )}
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <select
+                    className="select"
+                    value={selectedSeg.layout_style}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { layout_style: e.target.value as LayoutStyle })}
+                  >
+                    {LAYOUT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <select
+                    className="select"
+                    value={selectedSeg.motion_type}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { motion_type: e.target.value as MotionType })}
+                  >
+                    {MOTION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </div>
+
+                {/* SPEED / SLOW-MO CONTROL */}
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <Gauge size={14} color="#00e5ff" />
+                  <select
+                    className="select"
+                    value={selectedSeg.playback_rate ?? 1.0}
+                    onChange={(e) => {
+                      const rate = Number(e.target.value);
+                      const eff: SpeedEffect = rate < 0.95 ? "slow_mo" : rate > 1.05 ? "speed_up" : "normal";
+                      handleSegmentUpdate(selectedSeg.id, { playback_rate: rate, speed_effect: eff });
+                    }}
+                  >
+                    {SPEED_OPTIONS.map((sp) => (
+                      <option key={sp.value} value={sp.value}>Speed: {sp.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <select
+                    className="select"
+                    value={selectedSeg.clip_index}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { clip_index: Number(e.target.value) })}
+                  >
+                    {timeline.clips.map((c) => (
+                      <option key={c.clip_index} value={c.clip_index}>Clip {c.clip_index + 1}: {c.filename}</option>
+                    ))}
+                  </select>
+                  <select
+                    className="select"
+                    value={selectedSeg.icon_type || "none"}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { icon_type: e.target.value })}
+                  >
+                    {ICON_OPTIONS.map((ic) => <option key={ic.value} value={ic.value}>{ic.label}</option>)}
+                  </select>
+                </div>
+
+                {(selectedSeg.layout_style === "motion_card" || selectedSeg.layout_style === "broll_float") && (
+                  <select
+                    className="select"
+                    value={selectedSeg.bg_theme || (selectedSeg.layout_style === "motion_card" ? "emerald" : "teal_ocean")}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { bg_theme: e.target.value })}
+                  >
+                    {BG_THEME_OPTIONS.map((bg) => <option key={bg.value} value={bg.value}>BG: {bg.label}</option>)}
+                  </select>
+                )}
+
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                    Txt
+                    <input type="color" value={selectedSeg.text_hex || "#FFFFFF"} onChange={(e) => handleSegmentUpdate(selectedSeg.id, { text_hex: e.target.value })} style={{ width: 24, height: 24, border: "none", background: "none", cursor: "pointer" }} />
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                    Hi
+                    <input type="color" value={selectedSeg.highlight_hex || (selectedSeg.accent_color === "green" ? "#22C55E" : "#FF7A00")} onChange={(e) => handleSegmentUpdate(selectedSeg.id, { highlight_hex: e.target.value })} style={{ width: 24, height: 24, border: "none", background: "none", cursor: "pointer" }} />
+                  </label>
+                  {COLOR_PRESETS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => handleSegmentUpdate(selectedSeg.id, { highlight_hex: hex })}
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: "50%",
+                        background: hex,
+                        border: (selectedSeg.highlight_hex || "").toLowerCase() === hex.toLowerCase() ? "2px solid #fff" : "1px solid rgba(255,255,255,0.25)",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 10, color: "var(--muted)" }}>Size:</span>
+                  <input type="range" min={0.5} max={1.8} step={0.05} value={selectedSeg.font_scale ?? 1.0} onChange={(e) => handleSegmentUpdate(selectedSeg.id, { font_scale: Number(e.target.value) })} style={{ width: 75 }} />
+                  <span style={{ fontSize: 10, color: "var(--muted)" }}>{Math.round((selectedSeg.font_scale ?? 1.0) * 100)}%</span>
+                  {[
+                    { label: "Top", x: 50, y: 24 },
+                    { label: "Mid", x: 50, y: 52 },
+                    { label: "Bot", x: 50, y: 78 },
+                  ].map((p) => (
+                    <button key={p.label} type="button" className="btn btn-ghost" style={{ padding: "3px 7px", fontSize: 10 }} onClick={() => handleSegmentUpdate(selectedSeg.id, { text_x: p.x, text_y: p.y })}>
+                      {p.label}
+                    </button>
+                  ))}
+                  <span style={{ fontSize: 10, color: "var(--muted)" }}>X</span>
+                  <input type="range" min={15} max={85} value={selectedSeg.text_x ?? 50} onChange={(e) => handleSegmentUpdate(selectedSeg.id, { text_x: Number(e.target.value) })} style={{ width: 50 }} />
+                  <span style={{ fontSize: 10, color: "var(--muted)" }}>Y</span>
+                  <input type="range" min={15} max={88} value={selectedSeg.text_y ?? 78} onChange={(e) => handleSegmentUpdate(selectedSeg.id, { text_y: Number(e.target.value) })} style={{ width: 50 }} />
+                </div>
+              </div>
+            )}
+          </section>
+        </main>
+
+        {/* BOTTOM CAPCUT MULTI-TRACK TIMELINE */}
+        <section className="timeline-dock">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="card-title">
+              <Clapperboard size={13} color="#00e5ff" />
+              Multi-Track Timeline {timeline ? `• ${timeline.duration_sec.toFixed(1)}s • ${timeline.segments.length} Scenes` : ""}
+            </div>
+            <div style={{ fontSize: 11, color: "var(--muted)" }}>
+              Click any block to inspect, adjust Slow-Mo / Speed-Up, or edit subtitles
+            </div>
           </div>
 
           {!timeline ? (
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>
-              AI-generated segments, Sinhala/English subtitles, custom text colors,
-              face-tracking zooms, and SFX triggers will appear here for manual editing.
+            <div style={{ fontSize: 12, color: "var(--muted)", padding: "10px 0" }}>
+              Timeline tracks (Video + Speed, Kinetic Subtitles + Icons, Audio + SFX) will appear here after Automate Edit completes.
             </div>
           ) : (
-            <div className="segment-list">
-              {timeline.segments.map((seg) => (
-                <div key={seg.id} className="segment-item">
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
-                      <span>#{seg.id}</span>
-                      <input
-                        className="input"
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={seg.start}
-                        onChange={(e) =>
-                          handleSegmentUpdate(seg.id, { start: Math.max(0, Number(e.target.value)) })
-                        }
-                        style={{ width: 58, padding: "3px 6px", fontSize: 11 }}
-                        title="Start time (sec)"
-                      />
-                      <span>–</span>
-                      <input
-                        className="input"
-                        type="number"
-                        step="0.1"
-                        min="0.1"
-                        value={seg.end}
-                        onChange={(e) =>
-                          handleSegmentUpdate(seg.id, { end: Math.max(seg.start + 0.1, Number(e.target.value)) })
-                        }
-                        style={{ width: 58, padding: "3px 6px", fontSize: 11 }}
-                        title="End time (sec)"
-                      />
-                      <span>s</span>
-                    </div>
-                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      {seg.has_face && (
-                        <span className="pill pill-face">Face</span>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        title="Delete this text segment"
-                        style={{ padding: "4px 6px", color: "#f87171", borderColor: "rgba(248,113,113,0.3)" }}
-                        onClick={() => handleDeleteSegment(seg.id)}
+            <div className="timeline-tracks">
+              {/* TRACK 1: VIDEO & SPEED */}
+              <div className="track-row">
+                <div className="track-label">Video & Speed</div>
+                <div className="track-lane">
+                  {timeline.segments.map((seg) => {
+                    const leftPct = (seg.start / totalDur) * 100;
+                    const widthPct = Math.max(1.8, ((seg.end - seg.start) / totalDur) * 100);
+                    const rate = seg.playback_rate ?? 1.0;
+                    const bg =
+                      rate < 0.95
+                        ? "linear-gradient(135deg, #2563eb, #1d4ed8)"
+                        : rate > 1.05
+                        ? "linear-gradient(135deg, #ea580c, #c2410c)"
+                        : "linear-gradient(135deg, #1f2937, #111827)";
+                    return (
+                      <div
+                        key={`v-${seg.id}`}
+                        className={`track-block ${selectedSeg?.id === seg.id ? "selected" : ""}`}
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%`, background: bg }}
+                        onClick={() => selectAndSeekSegment(seg)}
+                        title={`Clip ${seg.clip_index + 1} • ${rate}x • ${seg.motion_type}`}
                       >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </div>
+                        <span>#{seg.id} C{seg.clip_index + 1}</span>
+                        {rate !== 1.0 && (
+                          <span style={{ color: "#fde047" }}>{rate}x</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
-                  <input
-                    className="input"
-                    value={seg.text}
-                    title="Press Enter at cursor to split into two parts"
-                    onChange={(e) =>
-                      handleSegmentUpdate(seg.id, { text: e.target.value })
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        const pos = e.currentTarget.selectionStart ?? Math.floor(seg.text.length / 2);
-                        handleSplitSegment(seg.id, pos);
-                      }
-                    }}
-                  />
-                  <div style={{ fontSize: 10, color: "var(--muted)", marginTop: -4 }}>
-                    Tip: Place cursor & press <strong>Enter</strong> to split text into parts
-                  </div>
-
-                  {seg.layout_style === "top_header" && (
-                    <input
-                      className="input"
-                      placeholder="Top Header Text (e.g. NO FEES)"
-                      value={seg.header_text || ""}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, { header_text: e.target.value })
-                      }
-                    />
-                  )}
-
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: 8,
-                    }}
-                  >
-                    <select
-                      className="select"
-                      value={seg.layout_style}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, {
-                          layout_style: e.target.value as LayoutStyle,
-                        })
-                      }
-                    >
-                      {LAYOUT_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      className="select"
-                      value={seg.motion_type}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, {
-                          motion_type: e.target.value as MotionType,
-                        })
-                      }
-                    >
-                      {MOTION_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr auto auto",
-                      gap: 8,
-                      alignItems: "center",
-                    }}
-                  >
-                    <select
-                      className="select"
-                      value={seg.clip_index}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, {
-                          clip_index: Number(e.target.value),
-                        })
-                      }
-                    >
-                      {timeline.clips.map((c) => (
-                        <option key={c.clip_index} value={c.clip_index}>
-                          Clip {c.clip_index + 1}: {c.filename}
-                        </option>
-                      ))}
-                    </select>
-
-                    <label
-                      title="Normal Text Color"
-                      style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}
-                    >
-                      Txt
-                      <input
-                        type="color"
-                        value={seg.text_hex || "#FFFFFF"}
-                        onChange={(e) =>
-                          handleSegmentUpdate(seg.id, { text_hex: e.target.value })
-                        }
-                        style={{ width: 26, height: 26, border: "none", background: "none", cursor: "pointer" }}
-                      />
-                    </label>
-
-                    <label
-                      title="Highlight / Accent Color"
-                      style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}
-                    >
-                      Hi
-                      <input
-                        type="color"
-                        value={
-                          seg.highlight_hex ||
-                          (seg.accent_color === "green" ? "#22C55E" : "#FF7A00")
-                        }
-                        onChange={(e) =>
-                          handleSegmentUpdate(seg.id, { highlight_hex: e.target.value })
-                        }
-                        style={{ width: 26, height: 26, border: "none", background: "none", cursor: "pointer" }}
-                      />
-                    </label>
-                  </div>
-
-                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <span style={{ fontSize: 10, color: "var(--muted)" }}>Presets:</span>
-                    {COLOR_PRESETS.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => handleSegmentUpdate(seg.id, { highlight_hex: hex })}
+              {/* TRACK 2: KINETIC SUBTITLES & ICONS */}
+              <div className="track-row">
+                <div className="track-label">Texts & Icons</div>
+                <div className="track-lane">
+                  {timeline.segments.map((seg) => {
+                    const leftPct = (seg.start / totalDur) * 100;
+                    const widthPct = Math.max(1.8, ((seg.end - seg.start) / totalDur) * 100);
+                    return (
+                      <div
+                        key={`t-${seg.id}`}
+                        className={`track-block ${selectedSeg?.id === seg.id ? "selected" : ""}`}
                         style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: "50%",
-                          background: hex,
-                          border:
-                            (seg.highlight_hex || "").toLowerCase() === hex.toLowerCase()
-                              ? "2px solid #fff"
-                              : "1px solid rgba(255,255,255,0.25)",
-                          cursor: "pointer",
-                          padding: 0,
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          background: "rgba(255, 122, 0, 0.22)",
+                          color: "#ffd6a5",
                         }}
-                      />
-                    ))}
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "center" }}>
-                    <select
-                      className="select"
-                      value={seg.icon_type || "none"}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, { icon_type: e.target.value })
-                      }
-                    >
-                      {ICON_OPTIONS.map((ic) => (
-                        <option key={ic.value} value={ic.value}>
-                          {ic.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {(seg.layout_style === "motion_card" || seg.layout_style === "broll_float") && (
-                    <select
-                      className="select"
-                      value={seg.bg_theme || (seg.layout_style === "motion_card" ? "emerald" : "teal_ocean")}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, { bg_theme: e.target.value })
-                      }
-                    >
-                      {BG_THEME_OPTIONS.map((bg) => (
-                        <option key={bg.value} value={bg.value}>
-                          BG: {bg.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 10, color: "var(--muted)" }}>Size:</span>
-                    <input
-                      type="range"
-                      min={0.5}
-                      max={1.8}
-                      step={0.05}
-                      value={seg.font_scale ?? 1.0}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, { font_scale: Number(e.target.value) })
-                      }
-                      style={{ width: 85 }}
-                    />
-                    <span style={{ fontSize: 10, color: "var(--muted)", minWidth: 32 }}>
-                      {Math.round((seg.font_scale ?? 1.0) * 100)}%
-                    </span>
-                    <span style={{ fontSize: 10, color: "var(--muted)", marginLeft: 4 }}>Move:</span>
-                    {[
-                      { label: "Top", x: 50, y: 24 },
-                      { label: "Mid", x: 50, y: 52 },
-                      { label: "Bot", x: 50, y: 78 },
-                    ].map((p) => (
-                      <button
-                        key={p.label}
-                        type="button"
-                        className="btn btn-ghost"
-                        style={{ padding: "3px 8px", fontSize: 10 }}
-                        onClick={() =>
-                          handleSegmentUpdate(seg.id, { text_x: p.x, text_y: p.y })
-                        }
+                        onClick={() => selectAndSeekSegment(seg)}
+                        title={seg.text}
                       >
-                        {p.label}
-                      </button>
-                    ))}
-                    <span style={{ fontSize: 10, color: "var(--muted)", marginLeft: 4 }}>X</span>
-                    <input
-                      type="range"
-                      min={15}
-                      max={85}
-                      value={seg.text_x ?? 50}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, { text_x: Number(e.target.value) })
-                      }
-                      style={{ width: 58 }}
-                    />
-                    <span style={{ fontSize: 10, color: "var(--muted)" }}>Y</span>
-                    <input
-                      type="range"
-                      min={15}
-                      max={88}
-                      value={seg.text_y ?? 78}
-                      onChange={(e) =>
-                        handleSegmentUpdate(seg.id, { text_y: Number(e.target.value) })
-                      }
-                      style={{ width: 58 }}
-                    />
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {seg.icon_type && seg.icon_type !== "none" ? `[${seg.icon_type}] ` : ""}
+                          {seg.text}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* TRACK 3: AUDIO & SFX */}
+              <div className="track-row">
+                <div className="track-label">Audio & SFX</div>
+                <div className="track-lane" style={{ background: "rgba(0, 210, 211, 0.08)" }}>
+                  <div
+                    className="track-block"
+                    style={{
+                      left: "0%",
+                      width: "100%",
+                      background: "linear-gradient(90deg, rgba(0,210,211,0.28), rgba(34,197,94,0.22))",
+                      color: "#67e8f9",
+                      cursor: "default",
+                    }}
+                  >
+                    <span>Master Audio ({timeline.duration_sec.toFixed(1)}s)</span>
+                    <span>{timeline.sfx_events.length} SFX Triggers</span>
                   </div>
                 </div>
-              ))}
+              </div>
             </div>
           )}
         </section>
-      </main>
+      </div>
     </div>
   );
 }

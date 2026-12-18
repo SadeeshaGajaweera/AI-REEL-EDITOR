@@ -504,6 +504,10 @@ Rules:
    - "face_pan" (subtle pan centered on face)
    - "broll_float" (floating rounded card with gentle zoom)
    - "dynamic_tilt" (subtle 1-2 deg tilt + punch zoom)
+7. For `speed_effect` and `playback_rate`, add dynamic CapCut-style speed pacing:
+   - "slow_mo" (`playback_rate`: 0.5 or 0.75) for dramatic hero moments, emotional quotes, or smooth B-roll reveals
+   - "speed_up" (`playback_rate`: 1.4 or 1.75) for fast-paced action B-roll or energetic transitions
+   - "normal" (`playback_rate`: 1.0) for standard talking-head speech so lip-sync stays natural
 
 Return ONLY valid JSON:
 {{
@@ -514,6 +518,8 @@ Return ONLY valid JSON:
       "trim_start": 0.5,
       "trim_end": 2.5,
       "motion_type": "face_zoom_in",
+      "speed_effect": "normal",
+      "playback_rate": 1.0,
       "reason": "Clear face expression matching intro"
     }}
   ]
@@ -564,6 +570,25 @@ Return ONLY valid JSON:
             else:
                 motion = "dynamic_tilt"
 
+        speed_effect = str(a.get("speed_effect", "")).strip().lower()
+        if speed_effect not in {"normal", "slow_mo", "speed_up", "speed_ramp"}:
+            if seg.get("layout_style") in {"broll_float", "motion_card"}:
+                speed_effect = "slow_mo"
+            elif seg.get("visual_cue") == "broll_action" and idx % 2 == 1:
+                speed_effect = "speed_up"
+            else:
+                speed_effect = "normal"
+
+        raw_rate = a.get("playback_rate")
+        if isinstance(raw_rate, (int, float)) and 0.4 <= float(raw_rate) <= 2.5:
+            playback_rate = round(float(raw_rate), 2)
+        elif speed_effect == "slow_mo":
+            playback_rate = 0.65
+        elif speed_effect == "speed_up":
+            playback_rate = 1.5
+        else:
+            playback_rate = 1.0
+
         enriched = dict(seg)
         enriched.update({
             "clip_index": clip_idx,
@@ -571,6 +596,8 @@ Return ONLY valid JSON:
             "trim_start": round(trim_start, 3),
             "trim_end": round(trim_end, 3),
             "motion_type": motion,
+            "speed_effect": speed_effect,
+            "playback_rate": playback_rate,
             "has_face": clip_meta["analysis"]["has_face"],
             "face_center": clip_meta["analysis"]["avg_face_center"],
             "reason": str(a.get("reason", "")),
