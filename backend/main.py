@@ -425,7 +425,7 @@ def download_final_video(project_id: str) -> FileResponse:
     return FileResponse(
         out_mp4,
         media_type="video/mp4",
-        filename=f"KinetixCut_{project_id}.mp4",
+        filename=f"CLIPZO_{project_id}.mp4",
     )
 
 
@@ -436,7 +436,7 @@ def export_to_downloads(project_id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail="Rendered video not found")
     downloads_dir = Path.home() / "Downloads"
     downloads_dir.mkdir(parents=True, exist_ok=True)
-    dest = downloads_dir / f"KinetixCut_{project_id}.mp4"
+    dest = downloads_dir / f"CLIPZO_{project_id}.mp4"
     shutil.copy2(out_mp4, dest)
     return {"saved": True, "path": str(dest)}
 

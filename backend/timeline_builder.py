@@ -154,7 +154,7 @@ def build_project_timeline(
 
     timeline = {
         "project_id": project_id,
-        "project_name": f"KinetixCut Project {project_id[:6].upper()}",
+        "project_name": f"CLIPZO Project {project_id[:6].upper()}",
         "updated_at": int(time.time()),
         "width": 1080,
         "height": 1920,

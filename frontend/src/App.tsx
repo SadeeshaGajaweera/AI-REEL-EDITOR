@@ -122,18 +122,25 @@ const AUTOMATION_STAGES = [
   { id: 5, minPct: 75, label: "5. AI Scene Visuals, Icons & SFX Mix" },
 ];
 
-const KinetixCutLogo: React.FC = () => (
-  <svg width="28" height="28" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+const ClipzoLogo: React.FC = () => (
+  <svg width="32" height="32" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="kcGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#FF7A00" />
-        <stop offset="50%" stopColor="#FF3B30" />
-        <stop offset="100%" stopColor="#00E5FF" />
+      <linearGradient id="clipzoGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#00E5FF" />
+        <stop offset="52%" stopColor="#A855F7" />
+        <stop offset="100%" stopColor="#FF7A00" />
       </linearGradient>
     </defs>
-    <rect x="2" y="2" width="32" height="32" rx="9" fill="#141824" stroke="url(#kcGrad)" strokeWidth="2.2" />
-    <path d="M12 10L25 18L12 26V10Z" fill="url(#kcGrad)" />
-    <path d="M9 14L17 18L9 22" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="2" y="2" width="36" height="36" rx="11" fill="#101420" stroke="url(#clipzoGrad)" strokeWidth="2.4" />
+    {/* Stylized C-aperture + kinetic play spark */}
+    <path
+      d="M24.5 11.5C22.8 10.2 20.6 9.5 18.2 9.5C12.8 9.5 8.5 13.8 8.5 19.2V20.8C8.5 26.2 12.8 30.5 18.2 30.5C20.6 30.5 22.8 29.8 24.5 28.5"
+      stroke="url(#clipzoGrad)"
+      strokeWidth="3.2"
+      strokeLinecap="round"
+    />
+    <path d="M18 14L29 20L18 26V14Z" fill="url(#clipzoGrad)" />
+    <circle cx="31.5" cy="10.5" r="2.2" fill="#00E5FF" />
   </svg>
 );
 
@@ -453,7 +460,7 @@ export default function App() {
     setDownloadMsg("Saving MP4...");
     try {
       if (window.pywebview?.api?.save_mp4) {
-        const res = await window.pywebview.api.save_mp4(projectId, timeline?.project_name || `KinetixCut_${projectId}`);
+        const res = await window.pywebview.api.save_mp4(projectId, timeline?.project_name || `CLIPZO_${projectId}`);
         if (res.cancelled) {
           setDownloadMsg("");
           return;
@@ -494,11 +501,11 @@ export default function App() {
       {/* CAPCUT-STYLE TOP STUDIO BAR */}
       <header className="topbar">
         <div className="brand">
-          <KinetixCutLogo />
-          <span style={{ fontSize: 17, letterSpacing: "-0.02em" }}>
-            Kinetix<span style={{ color: "#00e5ff" }}>Cut</span>
+          <ClipzoLogo />
+          <span style={{ fontSize: 18, fontWeight: 900, letterSpacing: "0.04em" }}>
+            CLIP<span style={{ background: "linear-gradient(90deg, #00e5ff, #a855f7, #ff7a00)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>ZO</span>
           </span>
-          <span className="pill pill-cyan">CapCut-Style AI Studio</span>
+          <span className="pill pill-cyan">AI Reel Studio</span>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
