@@ -57,9 +57,9 @@ def get_media_duration(path: Path) -> float:
 def normalize_video_clip(
     src_path: Path, dst_path: Path, enhance_mode: str = "vibrant"
 ) -> Path:
-    """Transcode clip to 720x1280 30fps H.264 with 1s keyframes for fast preview & render."""
+    """Transcode clip to 540x960 30fps H.264 with 1s keyframes for smooth 4GB-RAM preview & fast render."""
     vf_parts = [
-        "scale='min(720,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease",
+        "scale='min(540,iw)':'min(960,ih)':force_original_aspect_ratio=decrease",
         "pad=ceil(iw/2)*2:ceil(ih/2)*2",
     ]
     if enhance_mode == "vibrant":
@@ -76,9 +76,10 @@ def normalize_video_clip(
         "-vf", ",".join(vf_parts),
         "-r", str(VIDEO_FPS),
         "-g", str(VIDEO_FPS),
+        "-threads", "2",
         "-c:v", "libx264",
-        "-preset", "veryfast",
-        "-crf", "21",
+        "-preset", "ultrafast",
+        "-crf", "22",
         "-pix_fmt", "yuv420p",
         "-movflags", "+faststart",
         str(dst_path),

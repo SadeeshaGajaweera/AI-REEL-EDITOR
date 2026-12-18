@@ -562,9 +562,8 @@ const SegmentScene: React.FC<{
               width: 760,
               height: 760,
               borderRadius: "50%",
-              background: `radial-gradient(circle, ${theme.orb}33 0%, transparent 70%)`,
+              background: `radial-gradient(circle, ${theme.orb}30 0%, transparent 68%)`,
               transform: `translateY(${orbShift}px)`,
-              filter: "blur(32px)",
             }}
           />
         )}

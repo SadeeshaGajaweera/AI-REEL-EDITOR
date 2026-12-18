@@ -6,7 +6,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from backend.config import BASE_DIR
+from backend.config import BASE_DIR, WORKSPACE_DIR
 
 
 def _find_free_port(preferred: int = 8765) -> int:
@@ -18,15 +18,16 @@ def _find_free_port(preferred: int = 8765) -> int:
         return int(s.getsockname()[1])
 
 
-def _wait_for_server(url: str, timeout: float = 25.0) -> None:
+def _wait_for_server(url: str, timeout: float = 25.0) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
             with urllib.request.urlopen(f"{url}/api/health", timeout=1.0) as resp:
                 if resp.status == 200:
-                    return
+                    return True
         except Exception:
-            time.sleep(0.15)
+            time.sleep(0.2)
+    return False
 
 
 def _find_app_browser() -> Path | None:
@@ -43,6 +44,7 @@ def _find_app_browser() -> Path | None:
 
 
 def main() -> None:
+    log_path = WORKSPACE_DIR / "clipzo_boot.log"
     port = _find_free_port(8765)
     url = f"http://127.0.0.1:{port}"
 
@@ -52,6 +54,7 @@ def main() -> None:
         python_cli = py_exe
 
     creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    log_file = log_path.open("w", encoding="utf-8")
     server_proc = subprocess.Popen(
         [
             str(python_cli),
@@ -62,31 +65,38 @@ def main() -> None:
             "127.0.0.1",
             "--port",
             str(port),
+            "--workers",
+            "1",
             "--log-level",
             "warning",
         ],
         cwd=str(BASE_DIR),
         creationflags=creation_flags,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=log_file,
+        stderr=log_file,
     )
 
     try:
-        _wait_for_server(url)
+        if not _wait_for_server(url):
+            webbrowser.open(url)
+            return
 
         browser_exe = _find_app_browser()
         if browser_exe is not None:
-            profile_dir = BASE_DIR / "workspace" / "app_profile"
+            profile_dir = BASE_DIR / "workspace" / "clipzo_profile"
             profile_dir.mkdir(parents=True, exist_ok=True)
             app_proc = subprocess.Popen(
                 [
                     str(browser_exe),
                     f"--app={url}",
                     f"--user-data-dir={str(profile_dir)}",
-                    "--window-size=1360,860",
+                    "--window-size=1280,800",
                     "--no-first-run",
                     "--no-default-browser-check",
                     "--disable-extensions",
+                    "--renderer-process-limit=2",
+                    "--disable-background-networking",
+                    "--disable-sync",
                 ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -104,6 +114,10 @@ def main() -> None:
                 server_proc.kill()
             except Exception:
                 pass
+        try:
+            log_file.close()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

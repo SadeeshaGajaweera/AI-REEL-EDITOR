@@ -39,7 +39,7 @@ def _detect_largest_face(detector_tuple, bgr_frame: np.ndarray) -> Optional[Tupl
     return int(best[0]), int(best[1]), int(best[2]), int(best[3])
 
 
-def analyze_clip(clip_path: Path, sample_fps: float = 4.0) -> Dict[str, Any]:
+def analyze_clip(clip_path: Path, sample_fps: float = 2.0) -> Dict[str, Any]:
     """Analyze a video clip for duration, sharpness, and face tracking coordinates."""
     cap = cv2.VideoCapture(str(clip_path))
     if not cap.isOpened():
@@ -63,8 +63,8 @@ def analyze_clip(clip_path: Path, sample_fps: float = 4.0) -> Dict[str, Any]:
             break
         if idx % step == 0:
             t = idx / fps
-            # Resize for fast detection while preserving aspect ratio
-            target_w = 480
+            # Resize for fast detection while preserving aspect ratio (low-RAM)
+            target_w = 320
             scale = target_w / max(1, frame.shape[1])
             small = cv2.resize(
                 frame,

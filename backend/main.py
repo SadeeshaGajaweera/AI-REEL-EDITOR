@@ -146,7 +146,7 @@ def _run_analysis_pipeline(
             norm_path = media_dir / norm_name
             normalize_video_clip(src_path, norm_path, enhance_mode=enhance_mode)
 
-            analysis = analyze_clip(norm_path, sample_fps=4.0)
+            analysis = analyze_clip(norm_path, sample_fps=2.0)
             keyframes = extract_key_frames(norm_path, frames_dir, f"clip_{i}", num_frames=4)
             clips_meta.append({
                 "clip_index": i,
@@ -349,8 +349,9 @@ def _run_render_job(project_id: str) -> None:
             str(out_mp4),
             f"--props={str(tl_path)}",
             "--gl=swiftshader",
-            "--concurrency=2",
-            "--timeout=120000",
+            "--concurrency=1",
+            "--offthreadvideo-cache-size-in-bytes=67108864",
+            "--timeout=180000",
             "--overwrite",
         ]
         creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
