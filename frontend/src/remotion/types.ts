@@ -29,6 +29,7 @@ export interface TimelineSegment {
   text: string;
   header_text?: string;
   image_prompt?: string;
+  image_placement?: "background" | "floating_card";
   bg_image_url?: string;
   badge?: string;
   emphasis_words?: string[];
@@ -40,6 +41,7 @@ export interface TimelineSegment {
   font_scale?: number;
   bg_theme?: string;
   icon_type?: string;
+  sticker_type?: string;
   layout_style: LayoutStyle;
   sfx: string;
   visual_cue: string;

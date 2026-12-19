@@ -18,12 +18,14 @@ from .gemini_analyzer import (
     analyze_audio_with_gemini,
     analyze_silent_clips_with_gemini,
     generate_scene_images_with_gemini,
+    generate_single_image_with_gemini,
     select_best_clips_with_gemini,
     test_gemini_connection,
 )
-from .sfx_generator import ensure_sfx_library
+from .sfx_generator import ensure_sfx_library, mix_audio_with_sfx
 from .timeline_builder import (
     build_project_timeline,
+    build_sfx_events,
     create_lightweight_audio_for_ai,
     create_silent_wav,
     extract_audio_from_video,
@@ -327,12 +329,63 @@ def get_timeline(project_id: str) -> Dict[str, Any]:
 
 @app.put("/api/projects/{project_id}/timeline")
 def update_timeline(project_id: str, timeline: Dict[str, Any]) -> Dict[str, Any]:
-    tl_path = WORKSPACE_DIR / project_id / "timeline.json"
+    proj_dir = WORKSPACE_DIR / project_id
+    tl_path = proj_dir / "timeline.json"
     if not tl_path.exists():
         raise HTTPException(status_code=404, detail="Project not found")
     timeline["updated_at"] = int(time.time())
+
+    # Re-mix SFX/ASMR events onto audio if raw audio exists
+    raw_dir = proj_dir / "raw"
+    media_dir = proj_dir / "media"
+    raw_candidates = list(raw_dir.glob("audio.*")) + list(raw_dir.glob("extracted_audio.*")) + list(raw_dir.glob("silent_audio.*"))
+    if raw_candidates:
+        try:
+            sfx_events = build_sfx_events(timeline.get("segments") or [])
+            timeline["sfx_events"] = sfx_events
+            mixed_wav = media_dir / "mixed_audio.wav"
+            mix_audio_with_sfx(raw_candidates[0], sfx_events, mixed_wav, float(timeline.get("duration_sec", 10.0)))
+            mixed_mp3 = media_dir / "mixed_audio.mp3"
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(mixed_wav), "-c:a", "libmp3lame", "-q:a", "2", str(mixed_mp3)],
+                check=True,
+                capture_output=True,
+            )
+        except Exception:
+            pass
+
     tl_path.write_text(json.dumps(timeline, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"status": "saved", "updated_at": timeline["updated_at"]}
+
+
+@app.post("/api/projects/{project_id}/segments/{seg_id}/generate-image")
+def generate_segment_image(
+    request: Request,
+    project_id: str,
+    seg_id: int,
+    prompt: str = Form(...),
+    api_key: str = Form(""),
+) -> Dict[str, Any]:
+    proj_dir = WORKSPACE_DIR / project_id
+    tl_path = proj_dir / "timeline.json"
+    if not tl_path.exists():
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    key = api_key.strip() or _load_settings().get("api_key", "")
+    if not key:
+        raise HTTPException(status_code=400, detail="Gemini API key is required.")
+
+    media_dir = proj_dir / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    fname = f"gen_img_{seg_id}_{int(time.time())}.png"
+    out_path = media_dir / fname
+    ok = generate_single_image_with_gemini(key, prompt.strip(), out_path)
+    if not ok:
+        raise HTTPException(status_code=502, detail="Gemini image generation did not return an image for this prompt/key.")
+
+    base_url = str(request.base_url).rstrip("/")
+    img_url = f"{base_url}/api/projects/{project_id}/media/{fname}"
+    return {"bg_image_url": img_url}
 
 
 def _run_render_job(project_id: str) -> None:

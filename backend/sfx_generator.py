@@ -102,6 +102,70 @@ def ensure_sfx_library() -> Dict[str, Path]:
         _write_wav(chime_path, sig, sr)
     files["chime"] = chime_path
 
+    # 7. asmr_tap.wav (0.11s soft wooden/glass ASMR tap)
+    asmr_tap_path = ASSETS_SFX_DIR / "asmr_tap.wav"
+    if not asmr_tap_path.exists():
+        dur = 0.11
+        t = np.linspace(0, dur, int(sr * dur), endpoint=False)
+        env = np.exp(-42 * t) * (1 - np.exp(-900 * t))
+        thump = np.sin(2 * math.pi * 320 * t) * 0.65 + np.sin(2 * math.pi * 780 * t) * 0.35
+        tex = rng.normal(0, 0.15, len(t)) * np.exp(-90 * t)
+        sig = (thump + tex) * env * 0.75
+        _write_wav(asmr_tap_path, sig, sr)
+    files["asmr_tap"] = asmr_tap_path
+
+    # 8. asmr_paper.wav (0.32s crisp paper/page rustle ASMR)
+    asmr_paper_path = ASSETS_SFX_DIR / "asmr_paper.wav"
+    if not asmr_paper_path.exists():
+        dur = 0.32
+        t = np.linspace(0, dur, int(sr * dur), endpoint=False)
+        noise = rng.normal(0, 1, len(t))
+        hp = np.diff(noise, prepend=noise[0])
+        env = (np.sin(math.pi * (t / dur)) ** 1.4) * (0.65 + 0.35 * np.sin(2 * math.pi * 18 * t))
+        sig = hp * env * 0.45
+        _write_wav(asmr_paper_path, sig, sr)
+    files["asmr_paper"] = asmr_paper_path
+
+    # 9. asmr_keyboard.wav (0.18s double mechanical key-press ASMR)
+    asmr_kb_path = ASSETS_SFX_DIR / "asmr_keyboard.wav"
+    if not asmr_kb_path.exists():
+        dur = 0.18
+        t = np.linspace(0, dur, int(sr * dur), endpoint=False)
+        sig = np.zeros_like(t)
+        for offset in (0.0, 0.08):
+            mask = t >= offset
+            dt = np.maximum(0.0, t - offset)
+            e = np.exp(-70 * dt) * mask
+            sig += (np.sin(2 * math.pi * 1250 * dt) * 0.45 + rng.normal(0, 0.35, len(t)) * np.exp(-120 * dt)) * e
+        _write_wav(asmr_kb_path, sig * 0.75, sr)
+    files["asmr_keyboard"] = asmr_kb_path
+
+    # 10. asmr_shimmer.wav (0.55s airy crystal ASMR shimmer for AI images/stickers)
+    asmr_shimmer_path = ASSETS_SFX_DIR / "asmr_shimmer.wav"
+    if not asmr_shimmer_path.exists():
+        dur = 0.55
+        t = np.linspace(0, dur, int(sr * dur), endpoint=False)
+        env = np.sin(math.pi * (t / dur)) ** 1.3 * np.exp(-2.8 * t)
+        tones = (
+            0.35 * np.sin(2 * math.pi * 1567.98 * t)
+            + 0.30 * np.sin(2 * math.pi * 2093.0 * t)
+            + 0.25 * np.sin(2 * math.pi * 2637.02 * t)
+        )
+        air = np.diff(rng.normal(0, 0.18, len(t)), prepend=0)
+        sig = (tones + air) * env * 0.55
+        _write_wav(asmr_shimmer_path, sig, sr)
+    files["asmr_shimmer"] = asmr_shimmer_path
+
+    # 11. asmr_ting.wav (0.35s delicate glass ting for icons)
+    asmr_ting_path = ASSETS_SFX_DIR / "asmr_ting.wav"
+    if not asmr_ting_path.exists():
+        dur = 0.35
+        t = np.linspace(0, dur, int(sr * dur), endpoint=False)
+        env = np.exp(-11 * t) * (1 - np.exp(-400 * t))
+        sig = (0.65 * np.sin(2 * math.pi * 2217.46 * t) + 0.35 * np.sin(2 * math.pi * 3322.44 * t)) * env * 0.55
+        _write_wav(asmr_ting_path, sig, sr)
+    files["asmr_ting"] = asmr_ting_path
+
     return files
 
 

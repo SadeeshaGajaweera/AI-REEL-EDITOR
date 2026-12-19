@@ -155,6 +155,27 @@ def _infer_icon_type(text: str) -> str:
     return "none"
 
 
+def _infer_sticker_type(text: str) -> str:
+    low = text.lower()
+    if any(k in low for k in ("🔥", "hot", "viral", "best", "සිරා", "නියම", "සුපිරි")):
+        return "fire"
+    if any(k in low for k in ("free", "no fees", "නොමිලේ", "gift", "bonus", "magic", "ai")):
+        return "sparkle"
+    if any(k in low for k in ("growth", "profit", "වැඩි", "success", "business", "100%", "boost")):
+        return "arrow_up"
+    if any(k in low for k in ("done", "easy", "හරි", "sure", "ready", "ලේසියි")):
+        return "check"
+    if any(k in low for k in ("love", "ආදරේ", "thanks", "thank", "ස්තුතියි")):
+        return "heart"
+    if any(k in low for k in ("now", "දැන්ම", "hurry", "fast", "ඉක්මනට", "today", "අද")):
+        return "clock"
+    if any(k in low for k in ("edit", "video", "camera", "shoot", "reel", "වීඩියෝ")):
+        return "camera"
+    if any(k in low for k in ("mistake", "warn", "නෑ", "බෑ", "zero", "problem")):
+        return "warning"
+    return "none"
+
+
 def _normalize_words(seg: Dict[str, Any]) -> List[Dict[str, Any]]:
     start = float(seg["start"])
     end = float(seg["end"])
@@ -291,12 +312,14 @@ CRITICAL TIMING & VERBATIM SYNC RULES:
      * "motion_card": Full-screen dark gradient kinetic text card with an AI-generated background image (`image_prompt`) for 1-2 key emotional/quote statements.
      * "broll_float": Rounded-corner floating B-roll or AI-generated visual card over stylized background.
    - `header_text`: Short 1-3 word uppercase impact header ONLY for "top_header" (otherwise "").
-   - `image_prompt`: Whenever the speaker mentions a concrete object, place, action, or concept (e.g. "safari jeep" -> "rugged safari jeep driving through Sri Lankan wilderness, golden hour, vertical", "call / phone" -> "3D glowing green phone call icon on dark sleek background, minimal", "money / laptop / coffee" -> relevant visual), write a concise English `image_prompt` (for 3 to 5 key segments). Otherwise "".
-   - `icon_type`: Choose an animated icon overlay when relevant to the spoken phrase: "call" (for phone numbers, "කතා කරන්න", "අමතන්න", "call"), "whatsapp" (for "WhatsApp"), "message" (for "DM", "message", "comment"), "follow" (for "follow", "subscribe"), "location" (for travel, places, safari), "money" (for price, "රුපියල්", rupees, salary), or "none".
+   - `image_prompt`: Whenever the speaker mentions a concrete object, place, action, or concept (e.g. "safari jeep" -> "rugged safari jeep driving through Sri Lankan wilderness, golden hour, vertical", "money / laptop / coffee / studio" -> relevant visual), write a concise English `image_prompt` (for 3 to 5 key segments). Otherwise "".
+   - `image_placement`: "background" (full-screen atmospheric visual behind text) or "floating_card" (rounded floating card beside/above speaker).
+   - `icon_type`: Choose an animated icon overlay when relevant: "call" (phone numbers, "කතා කරන්න", "අමතන්න", "call"), "whatsapp" ("WhatsApp"), "message" ("DM", "message", "comment"), "follow" ("follow", "subscribe"), "location" (travel, places, safari), "money" (price, "රුපියල්", rupees, salary), or "none".
+   - `sticker_type`: Choose an animated reaction sticker when relevant: "fire", "sparkle", "arrow_up", "check", "heart", "star", "warning", "camera", "clock", "crown", or "none".
    - `badge`: ALWAYS `""` (empty string — do NOT add numbers above texts!)
    - `emphasis_words`: 1-2 key words in `text` to highlight in accent color
    - `accent_color`: "orange" or "green"
-   - `sfx`: "whoosh", "pop", "boom", "riser", "click", "chime", or "none" (use "none" for most normal talking lines, reserve SFX for transitions and punchy moments)
+   - `sfx`: "whoosh", "pop", "boom", "riser", "click", "chime", "asmr_tap", "asmr_paper", "asmr_keyboard", "asmr_shimmer", "asmr_ting", or "none" (use tactile ASMR sounds for reveals, icons, and text popups!)
    - `visual_cue`: "talking_head_face", "broll_action", or "motion_graphics"
    - `words`: array of {{ "word": string, "start": float, "end": float, "highlight": bool }}
 
@@ -349,8 +372,12 @@ Return ONLY valid JSON matching this exact schema:
         if style not in {"hero_behind", "kinetic_pop", "glass_pill", "motion_card", "broll_float", "top_header"}:
             style = "kinetic_pop"
         sfx = seg.get("sfx", "pop")
-        if sfx not in {"whoosh", "pop", "boom", "riser", "click", "chime", "none"}:
-            sfx = "pop"
+        valid_sfx = {
+            "whoosh", "pop", "boom", "riser", "click", "chime",
+            "asmr_tap", "asmr_paper", "asmr_keyboard", "asmr_shimmer", "asmr_ting", "none",
+        }
+        if sfx not in valid_sfx:
+            sfx = "asmr_tap"
         accent = seg.get("accent_color", "orange")
         if accent not in {"orange", "green"}:
             accent = "orange"
@@ -361,6 +388,16 @@ Return ONLY valid JSON matching this exact schema:
         inferred_icon = _infer_icon_type(str(seg.get("text", "")))
         icon_type = inferred_icon if inferred_icon != "none" else raw_icon
 
+        raw_sticker = str(seg.get("sticker_type", "")).strip().lower()
+        if raw_sticker not in {"fire", "sparkle", "arrow_up", "check", "heart", "star", "warning", "camera", "clock", "crown", "none"}:
+            raw_sticker = "none"
+        inferred_sticker = _infer_sticker_type(str(seg.get("text", "")))
+        sticker_type = inferred_sticker if inferred_sticker != "none" else raw_sticker
+
+        img_placement = str(seg.get("image_placement", "floating_card")).strip().lower()
+        if img_placement not in {"background", "floating_card"}:
+            img_placement = "floating_card"
+
         item = {
             "id": idx + 1,
             "start": round(s, 3),
@@ -368,7 +405,9 @@ Return ONLY valid JSON matching this exact schema:
             "text": str(seg.get("text", "")).strip(),
             "header_text": str(seg.get("header_text", "")).strip(),
             "image_prompt": str(seg.get("image_prompt", "")).strip(),
+            "image_placement": img_placement,
             "icon_type": icon_type,
+            "sticker_type": sticker_type,
             "badge": "",
             "emphasis_words": list(seg.get("emphasis_words") or []),
             "accent_color": accent,
@@ -607,27 +646,85 @@ Return ONLY valid JSON:
     return enriched_segments
 
 
+def generate_single_image_with_gemini(
+    api_key: str,
+    prompt_text: str,
+    out_path: Path,
+) -> bool:
+    """Generate a single 9:16 image with Gemini (supports Gemini image models + Imagen fallback)."""
+    client = _make_client(api_key)
+    full_prompt = f"{prompt_text}. Vertical 9:16 composition, cinematic lighting, ultra clean, NO text, NO letters, NO watermark."
+
+    image_models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"]
+    imagen_models: List[str] = []
+    try:
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "")
+            if "imagen" in name.lower():
+                if name not in imagen_models:
+                    imagen_models.append(name)
+            elif "image" in name.lower() and name not in image_models:
+                image_models.append(name)
+    except Exception:
+        pass
+
+    img_bytes: bytes | None = None
+    for model_name in image_models:
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=[full_prompt],
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE", "TEXT"],
+                ),
+            )
+            for cand in (resp.candidates or []):
+                for part in (cand.content.parts or []):
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        img_bytes = inline.data
+                        break
+                if img_bytes:
+                    break
+            if img_bytes:
+                break
+        except Exception:
+            continue
+
+    if not img_bytes:
+        for im_model in (imagen_models or ["imagen-3.0-generate-002"]):
+            try:
+                res = client.models.generate_images(
+                    model=im_model,
+                    prompt=full_prompt,
+                    config=types.GenerateImagesConfig(
+                        number_of_images=1,
+                        aspect_ratio="9:16",
+                    ),
+                )
+                gen = (getattr(res, "generated_images", None) or [])
+                if gen and getattr(gen[0], "image", None) and getattr(gen[0].image, "image_bytes", None):
+                    img_bytes = gen[0].image.image_bytes
+                    break
+            except Exception:
+                continue
+
+    if img_bytes:
+        out_path.write_bytes(img_bytes)
+        return True
+    return False
+
+
 def generate_scene_images_with_gemini(
     api_key: str,
     segments: List[Dict[str, Any]],
     media_dir: Path,
     project_id: str,
     base_url: str,
-    max_images: int = 3,
+    max_images: int = 5,
 ) -> List[Dict[str, Any]]:
     """Generate AI background / floating card images via Gemini for segments that specify image_prompt."""
-    client = _make_client(api_key)
     generated_count = 0
-
-    # Discover image-capable models
-    image_models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"]
-    try:
-        for m in client.models.list():
-            name = (getattr(m, "name", "") or "").replace("models/", "")
-            if "image" in name.lower() and "imagen" not in name.lower() and name not in image_models:
-                image_models.append(name)
-    except Exception:
-        pass
 
     for seg in segments:
         if generated_count >= max_images:
@@ -635,40 +732,14 @@ def generate_scene_images_with_gemini(
         prompt_text = (seg.get("image_prompt") or "").strip()
         if not prompt_text and seg.get("layout_style") in {"motion_card", "broll_float"}:
             prompt_text = f"Cinematic vertical 9:16 moody aesthetic background for: {seg.get('text', 'creative story')}, high contrast, no text"
-        if not prompt_text and seg.get("icon_type") in {"location", "money"} and generated_count < 2:
+        if not prompt_text and seg.get("icon_type") in {"location", "money"} and generated_count < 3:
             prompt_text = f"Cinematic vertical 9:16 atmospheric photography representing: {seg.get('text', 'scene')}, dramatic lighting, no text"
         if not prompt_text:
             continue
 
-        full_prompt = f"{prompt_text}. Vertical 9:16 composition, cinematic lighting, ultra clean, NO text, NO letters, NO watermark."
-        img_bytes: bytes | None = None
-
-        for model_name in image_models:
-            try:
-                resp = client.models.generate_content(
-                    model=model_name,
-                    contents=[full_prompt],
-                    config=types.GenerateContentConfig(
-                        response_modalities=["IMAGE"],
-                    ),
-                )
-                for cand in (resp.candidates or []):
-                    for part in (cand.content.parts or []):
-                        inline = getattr(part, "inline_data", None)
-                        if inline and getattr(inline, "data", None):
-                            img_bytes = inline.data
-                            break
-                    if img_bytes:
-                        break
-                if img_bytes:
-                    break
-            except Exception:
-                continue
-
-        if img_bytes:
-            fname = f"gen_img_{seg['id']}.png"
-            out_path = media_dir / fname
-            out_path.write_bytes(img_bytes)
+        fname = f"gen_img_{seg['id']}_{int(time.time())}.png"
+        out_path = media_dir / fname
+        if generate_single_image_with_gemini(api_key, prompt_text, out_path):
             seg["bg_image_url"] = f"{base_url}/api/projects/{project_id}/media/{fname}"
             generated_count += 1
 

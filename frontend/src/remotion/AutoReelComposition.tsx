@@ -279,6 +279,83 @@ const AnimatedOverlayIcon: React.FC<{
   );
 };
 
+const STICKER_META: Record<string, { emoji: string; bg: string; label: string }> = {
+  fire: { emoji: "🔥", bg: "linear-gradient(135deg, #FF512F, #F09819)", label: "HOT" },
+  sparkle: { emoji: "✨", bg: "linear-gradient(135deg, #A855F7, #00E5FF)", label: "MAGIC" },
+  arrow_up: { emoji: "📈", bg: "linear-gradient(135deg, #16A34A, #22C55E)", label: "GROW" },
+  check: { emoji: "✅", bg: "linear-gradient(135deg, #059669, #10B981)", label: "DONE" },
+  heart: { emoji: "❤️", bg: "linear-gradient(135deg, #E11D48, #FB7185)", label: "LOVE" },
+  star: { emoji: "⭐", bg: "linear-gradient(135deg, #EAB308, #F59E0B)", label: "TOP" },
+  warning: { emoji: "⚠️", bg: "linear-gradient(135deg, #DC2626, #F97316)", label: "ALERT" },
+  camera: { emoji: "🎬", bg: "linear-gradient(135deg, #2563EB, #06B6D4)", label: "REEL" },
+  clock: { emoji: "⏳", bg: "linear-gradient(135deg, #EA580C, #FACC15)", label: "NOW" },
+  crown: { emoji: "👑", bg: "linear-gradient(135deg, #CA8A04, #FDE047)", label: "PRO" },
+};
+
+const AnimatedSticker: React.FC<{
+  stickerType?: string;
+  textOffsetFrames: number;
+  textDurationFrames: number;
+}> = ({ stickerType, textOffsetFrames, textDurationFrames }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  if (!stickerType || stickerType === "none" || !STICKER_META[stickerType]) return null;
+  const localFrame = frame - textOffsetFrames;
+  if (localFrame < -2 || localFrame > textDurationFrames) return null;
+
+  const meta = STICKER_META[stickerType];
+  const pop = spring({
+    frame: Math.max(0, localFrame),
+    fps,
+    config: { damping: 10, stiffness: 260, mass: 0.5 },
+  });
+  const floatY = Math.sin((localFrame / fps) * 6) * 8;
+  const rot = Math.sin((localFrame / fps) * 4) * 5 - 4;
+  const scale = interpolate(pop, [0, 1], [0.2, 1.0]);
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 48,
+        top: 165,
+        zIndex: 5,
+        pointerEvents: "none",
+        transform: `translateY(${floatY.toFixed(1)}px) scale(${scale.toFixed(3)}) rotate(${rot.toFixed(1)}deg)`,
+        opacity: interpolate(pop, [0, 0.3], [0, 1], { extrapolateRight: "clamp" }),
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          padding: "12px 22px",
+          borderRadius: 999,
+          background: meta.bg,
+          border: "2.5px solid rgba(255,255,255,0.75)",
+          boxShadow: "0 16px 40px rgba(0,0,0,0.55)",
+        }}
+      >
+        <span style={{ fontSize: 44, lineHeight: 1 }}>{meta.emoji}</span>
+        <span
+          style={{
+            fontFamily: DISPLAY_STACK,
+            fontSize: 26,
+            fontWeight: 900,
+            color: "#FFFFFF",
+            letterSpacing: "0.08em",
+            textShadow: "0 2px 8px rgba(0,0,0,0.4)",
+          }}
+        >
+          {meta.label}
+        </span>
+      </div>
+    </div>
+  );
+};
+
 
 const FaceMotionVideo: React.FC<{
   segment: TimelineSegment;
@@ -678,6 +755,11 @@ const SegmentScene: React.FC<{
           durationFrames={durationFrames}
           isIntro={isIntro}
         />
+        <AnimatedSticker
+          stickerType={segment.sticker_type}
+          textOffsetFrames={textOffsetFrames}
+          textDurationFrames={textDurationFrames}
+        />
         {headerTitle && textVisible && (
           <AbsoluteFill
             style={{
@@ -808,26 +890,54 @@ const SegmentScene: React.FC<{
   // Default: kinetic_pop (Clean two-tone Sinhala+English kinetic text, NO boxes)
   const posX = segment.text_x ?? 50;
   const posY = segment.text_y ?? 78;
+  const isFullBgImg = segment.bg_image_url && segment.image_placement === "background";
+  const imgZoom = interpolate(frame, [0, Math.max(1, durationFrames)], [1.02, 1.14]);
 
   return (
     <AbsoluteFill style={{ opacity: crossIn }}>
-      <FaceMotionVideo
-        segment={segment}
-        durationFrames={durationFrames}
-        isIntro={isIntro}
+      {isFullBgImg ? (
+        <AbsoluteFill style={{ overflow: "hidden", backgroundColor: "#0a0a0a" }}>
+          <Img
+            src={segment.bg_image_url!}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              transform: `scale(${imgZoom.toFixed(3)})`,
+              filter: "brightness(0.68) contrast(1.08)",
+            }}
+          />
+          <AbsoluteFill
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.15) 45%, rgba(0,0,0,0.78) 100%)",
+            }}
+          />
+        </AbsoluteFill>
+      ) : (
+        <FaceMotionVideo
+          segment={segment}
+          durationFrames={durationFrames}
+          isIntro={isIntro}
+        />
+      )}
+      <AnimatedSticker
+        stickerType={segment.sticker_type}
+        textOffsetFrames={textOffsetFrames}
+        textDurationFrames={textDurationFrames}
       />
-      {segment.bg_image_url && textVisible && (
+      {segment.bg_image_url && !isFullBgImg && textVisible && (
         <div
           style={{
             position: "absolute",
-            right: 48,
-            top: 170,
-            width: 245,
-            height: 290,
-            borderRadius: 26,
+            right: 44,
+            top: 165,
+            width: 265,
+            height: 325,
+            borderRadius: 28,
             overflow: "hidden",
-            border: "2.5px solid rgba(255,255,255,0.38)",
-            boxShadow: "0 22px 55px rgba(0,0,0,0.68)",
+            border: "2.5px solid rgba(255,255,255,0.45)",
+            boxShadow: "0 22px 55px rgba(0,0,0,0.72)",
             transform: `scale(${enterSpring}) rotate(3deg)`,
             zIndex: 3,
           }}

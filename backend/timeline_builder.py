@@ -109,22 +109,27 @@ def build_sfx_events(segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         t = float(seg["start"])
         style = seg.get("layout_style", "kinetic_pop")
         sfx = seg.get("sfx", "none")
+        has_img = bool(seg.get("bg_image_url"))
+        has_icon = bool(seg.get("icon_type") and seg.get("icon_type") != "none")
+        has_sticker = bool(seg.get("sticker_type") and seg.get("sticker_type") != "none")
 
-        # Keep SFX subtle and sparse (at least 1.4s apart) so it complements voiceover cleanly
-        if idx == 0 and sfx != "none":
-            events.append({"time": round(t, 3), "sfx": "whoosh", "volume": 0.22})
+        if idx == 0:
+            events.append({"time": round(t, 3), "sfx": "whoosh", "volume": 0.24})
             last_sfx_time = t
             continue
 
-        if style in {"broll_float", "motion_card"} and (t - last_sfx_time) >= 1.2:
-            events.append({"time": round(max(0.0, t - 0.06), 3), "sfx": "whoosh", "volume": 0.20})
-            last_sfx_time = t
-        elif style == "hero_behind" and sfx in {"boom", "pop", "riser"} and (t - last_sfx_time) >= 1.6:
-            vol = 0.24 if sfx == "boom" else 0.18
+        if sfx and sfx != "none" and (t - last_sfx_time) >= 1.1:
+            vol = 0.24 if sfx in {"boom", "whoosh", "riser"} else 0.19
             events.append({"time": round(t, 3), "sfx": sfx, "volume": vol})
             last_sfx_time = t
-        elif sfx in {"pop", "click", "chime"} and (t - last_sfx_time) >= 2.2:
-            events.append({"time": round(t, 3), "sfx": sfx, "volume": 0.15})
+        elif has_img and (t - last_sfx_time) >= 1.0:
+            events.append({"time": round(t, 3), "sfx": "asmr_shimmer", "volume": 0.22})
+            last_sfx_time = t
+        elif (has_icon or has_sticker) and (t - last_sfx_time) >= 1.1:
+            events.append({"time": round(t, 3), "sfx": "asmr_ting" if has_icon else "asmr_tap", "volume": 0.19})
+            last_sfx_time = t
+        elif style in {"broll_float", "motion_card"} and (t - last_sfx_time) >= 1.2:
+            events.append({"time": round(max(0.0, t - 0.06), 3), "sfx": "whoosh", "volume": 0.20})
             last_sfx_time = t
     return events
 

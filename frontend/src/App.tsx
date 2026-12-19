@@ -8,6 +8,7 @@ import {
   Film,
   FolderOpen,
   Gauge,
+  ImagePlus,
   KeyRound,
   Loader2,
   Music,
@@ -103,6 +104,34 @@ const ICON_OPTIONS = [
   { value: "money", label: "Icon: Money (Rs)" },
 ];
 
+const STICKER_OPTIONS = [
+  { value: "none", label: "Sticker: None" },
+  { value: "fire", label: "🔥 Sticker: HOT / Viral" },
+  { value: "sparkle", label: "✨ Sticker: MAGIC" },
+  { value: "arrow_up", label: "📈 Sticker: GROW" },
+  { value: "check", label: "✅ Sticker: DONE" },
+  { value: "heart", label: "❤️ Sticker: LOVE" },
+  { value: "star", label: "⭐ Sticker: TOP" },
+  { value: "warning", label: "⚠️ Sticker: ALERT" },
+  { value: "camera", label: "🎬 Sticker: REEL" },
+  { value: "clock", label: "⏳ Sticker: NOW" },
+  { value: "crown", label: "👑 Sticker: PRO" },
+];
+
+const SFX_OPTIONS = [
+  { value: "none", label: "Sound: None" },
+  { value: "asmr_tap", label: "ASMR: Soft Tap" },
+  { value: "asmr_paper", label: "ASMR: Paper Rustle" },
+  { value: "asmr_keyboard", label: "ASMR: Key Click" },
+  { value: "asmr_shimmer", label: "ASMR: Crystal Shimmer" },
+  { value: "asmr_ting", label: "ASMR: Glass Ting" },
+  { value: "whoosh", label: "SFX: Whoosh" },
+  { value: "pop", label: "SFX: Pop" },
+  { value: "boom", label: "SFX: Deep Boom" },
+  { value: "riser", label: "SFX: Riser" },
+  { value: "chime", label: "SFX: Chime" },
+];
+
 const BG_THEME_OPTIONS = [
   { value: "video_bg", label: "Video Clip Only (No Card BG)" },
   { value: "emerald", label: "Emerald Green" },
@@ -165,6 +194,7 @@ export default function App() {
   const [timeline, setTimeline] = useState<TimelineData | null>(null);
   const [selectedSegId, setSelectedSegId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [generatingImg, setGeneratingImg] = useState(false);
   const [saveToast, setSaveToast] = useState<string>("");
   const [downloadMsg, setDownloadMsg] = useState<string>("");
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -426,6 +456,36 @@ export default function App() {
     ].map((s, idx) => ({ ...s, id: idx + 1 }));
 
     setTimeline({ ...timeline, segments: nextSegments });
+  };
+
+  const handleGenerateSegmentImage = async (seg: TimelineSegment) => {
+    if (!projectId) return;
+    const prompt = (seg.image_prompt || seg.text || "").trim();
+    if (!prompt) {
+      alert("Enter an image prompt or text first.");
+      return;
+    }
+    setGeneratingImg(true);
+    try {
+      const form = new FormData();
+      form.append("prompt", prompt);
+      form.append("api_key", apiKey.trim());
+      const res = await fetch(`/api/projects/${projectId}/segments/${seg.id}/generate-image`, {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || "Image generation failed.");
+        return;
+      }
+      handleSegmentUpdate(seg.id, {
+        bg_image_url: data.bg_image_url,
+        image_placement: seg.image_placement || "floating_card",
+      });
+    } finally {
+      setGeneratingImg(false);
+    }
   };
 
   const handleSaveTimeline = async () => {
@@ -936,6 +996,66 @@ export default function App() {
                   >
                     {ICON_OPTIONS.map((ic) => <option key={ic.value} value={ic.value}>{ic.label}</option>)}
                   </select>
+                </div>
+
+                {/* STICKER & ASMR / SFX SELECTORS */}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <select
+                    className="select"
+                    value={selectedSeg.sticker_type || "none"}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { sticker_type: e.target.value })}
+                  >
+                    {STICKER_OPTIONS.map((st) => <option key={st.value} value={st.value}>{st.label}</option>)}
+                  </select>
+                  <select
+                    className="select"
+                    value={selectedSeg.sfx || "none"}
+                    onChange={(e) => handleSegmentUpdate(selectedSeg.id, { sfx: e.target.value })}
+                  >
+                    {SFX_OPTIONS.map((sf) => <option key={sf.value} value={sf.value}>{sf.label}</option>)}
+                  </select>
+                </div>
+
+                {/* GEMINI AI IMAGE GENERATOR FOR THIS TIMESTAMP */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: 8, borderRadius: 8, background: "rgba(0, 210, 211, 0.06)", border: "1px solid rgba(0, 210, 211, 0.2)" }}>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input
+                      className="input"
+                      placeholder="AI Image prompt (e.g. safari jeep, glowing phone)..."
+                      value={selectedSeg.image_prompt || ""}
+                      onChange={(e) => handleSegmentUpdate(selectedSeg.id, { image_prompt: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-cyan"
+                      style={{ whiteSpace: "nowrap", padding: "7px 10px" }}
+                      disabled={generatingImg}
+                      onClick={() => handleGenerateSegmentImage(selectedSeg)}
+                    >
+                      <ImagePlus size={13} />
+                      {generatingImg ? "..." : "Gen Img"}
+                    </button>
+                  </div>
+                  {selectedSeg.bg_image_url && (
+                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <select
+                        className="select"
+                        value={selectedSeg.image_placement || "floating_card"}
+                        onChange={(e) => handleSegmentUpdate(selectedSeg.id, { image_placement: e.target.value as "background" | "floating_card" })}
+                      >
+                        <option value="floating_card">Image: Floating Card</option>
+                        <option value="background">Image: Full Background</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ padding: "6px 8px", color: "#f87171" }}
+                        onClick={() => handleSegmentUpdate(selectedSeg.id, { bg_image_url: undefined })}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {(selectedSeg.layout_style === "motion_card" || selectedSeg.layout_style === "broll_float") && (
