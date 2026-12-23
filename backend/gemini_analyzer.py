@@ -776,6 +776,62 @@ def generate_scene_images_with_gemini(
     return segments
 
 
+def analyze_text_only_with_gemini(
+    api_key: str,
+    script_text: str,
+    style_hint: str = "Viral Sinhala/English kinetic reel",
+    edit_style: str = "option3",
+) -> Dict[str, Any]:
+    """Build a full kinetic reel timeline when the user only provides text/script (no audio or video)."""
+    client = _make_client(api_key)
+    prompt = f"""
+You are an expert viral short-form video editor. The user provided ONLY text/script (no audio or video clips):
+\"\"\"
+{script_text.strip()}
+\"\"\"
+Style goal: {style_hint}
+
+Break this script into tight, punchy 1-4 word kinetic segments (1.2s to 2.2s each) starting from 0.0s.
+Choose rich animations: "gold_blur_stack", "kinetic_pop", "top_header", "motion_card", "paper_editorial", or "hero_behind".
+Add `icon_type`, `sticker_type`, `image_prompt` (for 2-3 key moments), `sfx` (including ASMR sounds like "asmr_shimmer", "asmr_tap", "whoosh", "pop", "boom"), and word-level timings.
+
+Return ONLY valid JSON with `"language_detected"` and `"segments"` matching the exact schema.
+"""
+    data = _generate_json_with_fallback(client, [prompt], temperature=0.2)
+    raw_segments = sorted(data.get("segments") or [], key=lambda x: float(x.get("start", 0.0)))
+    cleaned: List[Dict[str, Any]] = []
+    cur_t = 0.0
+    for idx, seg in enumerate(raw_segments):
+        txt = str(seg.get("text", "")).strip()
+        if not txt:
+            continue
+        dur = max(1.0, min(3.0, float(seg.get("end", cur_t + 1.6)) - float(seg.get("start", cur_t))))
+        s = round(cur_t, 3)
+        e = round(cur_t + dur, 3)
+        cur_t = e
+        item = {
+            "id": idx + 1,
+            "start": s,
+            "end": e,
+            "text": txt,
+            "header_text": str(seg.get("header_text", "")).strip(),
+            "image_prompt": str(seg.get("image_prompt", "")).strip(),
+            "image_placement": "floating_card",
+            "icon_type": _infer_icon_type(txt),
+            "sticker_type": _infer_sticker_type(txt),
+            "blur_pulse": idx % 2 == 0,
+            "badge": "",
+            "emphasis_words": list(seg.get("emphasis_words") or []),
+            "accent_color": seg.get("accent_color", "orange") if seg.get("accent_color") in {"orange", "green", "red", "gold"} else "orange",
+            "layout_style": seg.get("layout_style", "kinetic_pop"),
+            "sfx": seg.get("sfx", "asmr_tap"),
+            "visual_cue": "motion_graphics",
+        }
+        item["words"] = _normalize_words(item)
+        cleaned.append(item)
+    return {"language_detected": data.get("language_detected", "si-en"), "segments": cleaned}
+
+
 def analyze_silent_clips_with_gemini(
     api_key: str,
     clips_info: List[Dict[str, Any]],

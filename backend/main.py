@@ -12,11 +12,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import FRONTEND_DIR, WORKSPACE_DIR
+from .config import ASSETS_BG_DIR, FRONTEND_DIR, WORKSPACE_DIR
+from .default_bgs import BG_CATEGORIES, ensure_default_backgrounds, infer_bg_category
 from .face_tracker import analyze_clip, extract_key_frames
 from .gemini_analyzer import (
     analyze_audio_with_gemini,
     analyze_silent_clips_with_gemini,
+    analyze_text_only_with_gemini,
     generate_scene_images_with_gemini,
     generate_single_image_with_gemini,
     select_best_clips_with_gemini,
@@ -73,6 +75,12 @@ def _get_status(project_id: str) -> Dict[str, Any]:
 @app.on_event("startup")
 def startup_event() -> None:
     ensure_sfx_library()
+    threading.Thread(target=ensure_default_backgrounds, daemon=True).start()
+
+
+@app.get("/api/bg-categories")
+def list_bg_categories() -> Dict[str, Any]:
+    return {"categories": BG_CATEGORIES}
 
 
 _SETTINGS_FILE = WORKSPACE_DIR / "settings.json"
@@ -128,6 +136,7 @@ def _run_analysis_pipeline(
     enhance_mode: str,
     script_text: str,
     edit_style: str,
+    bg_category: str,
     base_url: str,
     raw_audio_path: Optional[Path],
     raw_clip_paths: List[Path],
@@ -138,32 +147,63 @@ def _run_analysis_pipeline(
     frames_dir = proj_dir / "keyframes"
 
     try:
-        _set_status(project_id, "processing", 10, "Measuring audio, enhancing quality & normalizing clips...")
-
         clips_meta: List[Dict[str, Any]] = []
-        total_clips = max(1, len(raw_clip_paths))
-
-        for i, src_path in enumerate(raw_clip_paths):
-            pct = 15 + int((i / total_clips) * 25)
-            _set_status(project_id, "processing", pct, f"Enhancing & analyzing faces in clip {i + 1}/{total_clips}...")
-            norm_name = f"clip_{i}.mp4"
-            norm_path = media_dir / norm_name
-            normalize_video_clip(src_path, norm_path, enhance_mode=enhance_mode)
-
-            analysis = analyze_clip(norm_path, sample_fps=2.0)
-            keyframes = extract_key_frames(norm_path, frames_dir, f"clip_{i}", num_frames=2)
-            clips_meta.append({
-                "clip_index": i,
-                "filename": src_path.name,
-                "norm_filename": norm_name,
-                "norm_path": norm_path,
-                "analysis": analysis,
-                "keyframes": keyframes,
-            })
-
-        # Handle raw video without separate audio file
+        audio_duration: float = 0.0
         is_silent_video = False
-        if raw_audio_path is None:
+
+        # If Option 3 / no raw video clips uploaded, prepare default categorized background clips
+        if len(raw_clip_paths) == 0:
+            _set_status(project_id, "processing", 15, "Preparing default animated background videos...")
+            bg_lib = ensure_default_backgrounds()
+            chosen_cat = bg_category if bg_category in bg_lib else infer_bg_category(script_text or style_hint)
+            ordered_cats = [chosen_cat] + [c for c in BG_CATEGORIES if c != chosen_cat]
+            for i, cat in enumerate(ordered_cats[:3]):
+                src_bg = bg_lib[cat]
+                norm_name = f"clip_{i}.mp4"
+                norm_path = media_dir / norm_name
+                shutil.copy2(src_bg, norm_path)
+                clips_meta.append({
+                    "clip_index": i,
+                    "filename": f"bg_{cat}.mp4",
+                    "norm_filename": norm_name,
+                    "norm_path": norm_path,
+                    "analysis": {
+                        "duration": 6.0,
+                        "width": 540,
+                        "height": 960,
+                        "fps": 30.0,
+                        "has_face": False,
+                        "face_coverage": 0.0,
+                        "avg_face_center": {"x": 0.5, "y": 0.45},
+                        "avg_face_scale": 0.0,
+                        "sharpness_score": 100.0,
+                        "track": [],
+                    },
+                    "keyframes": [],
+                })
+        else:
+            _set_status(project_id, "processing", 10, "Measuring audio, enhancing quality & normalizing clips...")
+            total_clips = max(1, len(raw_clip_paths))
+            for i, src_path in enumerate(raw_clip_paths):
+                pct = 15 + int((i / total_clips) * 25)
+                _set_status(project_id, "processing", pct, f"Enhancing & analyzing faces in clip {i + 1}/{total_clips}...")
+                norm_name = f"clip_{i}.mp4"
+                norm_path = media_dir / norm_name
+                normalize_video_clip(src_path, norm_path, enhance_mode=enhance_mode)
+
+                analysis = analyze_clip(norm_path, sample_fps=2.0)
+                keyframes = extract_key_frames(norm_path, frames_dir, f"clip_{i}", num_frames=2)
+                clips_meta.append({
+                    "clip_index": i,
+                    "filename": src_path.name,
+                    "norm_filename": norm_name,
+                    "norm_path": norm_path,
+                    "analysis": analysis,
+                    "keyframes": keyframes,
+                })
+
+        # Determine audio source
+        if raw_audio_path is None and len(raw_clip_paths) > 0:
             extracted_wav = raw_dir / "extracted_audio.wav"
             found_audio = False
             for src_path in raw_clip_paths:
@@ -177,30 +217,50 @@ def _run_analysis_pipeline(
                 total_clip_dur = min(45.0, max(3.0, sum(c["analysis"]["duration"] for c in clips_meta)))
                 raw_audio_path = create_silent_wav(raw_dir / "silent_audio.wav", total_clip_dur)
 
-        audio_duration = get_media_duration(raw_audio_path)
-
         _set_status(project_id, "processing", 48, "Gemini AI transcribing & designing kinetic subtitles...")
-        if is_silent_video:
-            audio_plan = analyze_silent_clips_with_gemini(
-                api_key=api_key,
-                clips_info=clips_meta,
-                total_duration=audio_duration,
-                style_hint=style_hint,
-            )
+        if raw_audio_path is not None:
+            audio_duration = get_media_duration(raw_audio_path)
+            if is_silent_video:
+                audio_plan = analyze_silent_clips_with_gemini(
+                    api_key=api_key,
+                    clips_info=clips_meta,
+                    total_duration=audio_duration,
+                    style_hint=style_hint,
+                )
+            else:
+                ai_audio_path = raw_dir / "ai_audio.mp3"
+                try:
+                    create_lightweight_audio_for_ai(raw_audio_path, ai_audio_path)
+                except Exception:
+                    ai_audio_path = raw_audio_path
+                audio_plan = analyze_audio_with_gemini(
+                    api_key=api_key,
+                    audio_path=ai_audio_path,
+                    audio_duration=audio_duration,
+                    style_hint=style_hint,
+                    script_text=script_text,
+                    edit_style=edit_style,
+                )
         else:
-            ai_audio_path = raw_dir / "ai_audio.mp3"
-            try:
-                create_lightweight_audio_for_ai(raw_audio_path, ai_audio_path)
-            except Exception:
-                ai_audio_path = raw_audio_path
-            audio_plan = analyze_audio_with_gemini(
+            # Text-only Option 3 mode (no audio and no video uploaded)
+            audio_plan = analyze_text_only_with_gemini(
                 api_key=api_key,
-                audio_path=ai_audio_path,
-                audio_duration=audio_duration,
-                style_hint=style_hint,
                 script_text=script_text,
+                style_hint=style_hint,
                 edit_style=edit_style,
             )
+            segs = audio_plan.get("segments") or []
+            audio_duration = max(4.0, float(segs[-1]["end"]) if segs else 8.0)
+            raw_audio_path = create_silent_wav(raw_dir / "silent_audio.wav", audio_duration)
+
+        # If bg_category is auto in Option 3, re-pick primary default clip based on transcribed text
+        if len(raw_clip_paths) == 0 and bg_category == "auto":
+            full_spoken = " ".join(s.get("text", "") for s in audio_plan.get("segments", []))
+            detected_cat = infer_bg_category(f"{script_text} {full_spoken} {style_hint}")
+            bg_lib = ensure_default_backgrounds()
+            if detected_cat in bg_lib:
+                shutil.copy2(bg_lib[detected_cat], media_dir / "clip_0.mp4")
+                clips_meta[0]["filename"] = f"bg_{detected_cat}.mp4"
 
         _set_status(project_id, "processing", 66, "Gemini AI selecting best footage, face tracking & slow-mo/speed-up...")
         enriched_segments = select_best_clips_with_gemini(
@@ -246,13 +306,16 @@ async def analyze_project(
     enhance_mode: str = Form("vibrant"),
     script_text: str = Form(""),
     edit_style: str = Form("option1"),
+    bg_category: str = Form("auto"),
     audio: Optional[UploadFile] = File(None),
-    clips: List[UploadFile] = File(...),
+    clips: List[UploadFile] = File(default=[]),
 ) -> Dict[str, Any]:
     if not api_key.strip():
         raise HTTPException(status_code=400, detail="Gemini API key is required.")
-    if not clips:
-        raise HTTPException(status_code=400, detail="Please upload at least one video clip.")
+    has_audio = audio is not None and bool(audio.filename)
+    has_clips = len(clips) > 0 and any(bool(c.filename) for c in clips)
+    if not has_clips and not has_audio and not script_text.strip():
+        raise HTTPException(status_code=400, detail="Please upload video clips, OR provide audio/script text for Option 3.")
 
     project_id = uuid.uuid4().hex[:10]
     proj_dir = WORKSPACE_DIR / project_id
@@ -270,6 +333,8 @@ async def analyze_project(
 
     raw_clip_paths: List[Path] = []
     for idx, clip in enumerate(clips):
+        if not clip.filename:
+            continue
         ext = Path(clip.filename or f"clip_{idx}.mp4").suffix or ".mp4"
         safe_name = f"raw_{idx}{ext}"
         dst = raw_dir / safe_name
@@ -282,7 +347,7 @@ async def analyze_project(
 
     thread = threading.Thread(
         target=_run_analysis_pipeline,
-        args=(project_id, api_key.strip(), style_hint, sinhala_font, enhance_mode, script_text, edit_style, base_url, raw_audio_path, raw_clip_paths),
+        args=(project_id, api_key.strip(), style_hint, sinhala_font, enhance_mode, script_text, edit_style, bg_category, base_url, raw_audio_path, raw_clip_paths),
         daemon=True,
     )
     thread.start()

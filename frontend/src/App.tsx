@@ -193,6 +193,7 @@ export default function App() {
   const [sinhalaFont, setSinhalaFont] = useState<string>("gemunu");
   const [enhanceMode, setEnhanceMode] = useState<string>("vibrant");
   const [editStyle, setEditStyle] = useState<string>("option1");
+  const [bgCategory, setBgCategory] = useState<string>("auto");
   const [scriptText, setScriptText] = useState<string>("");
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [clipFiles, setClipFiles] = useState<File[]>([]);
@@ -337,8 +338,8 @@ export default function App() {
       alert("Please enter your Gemini API Key first.");
       return;
     }
-    if (clipFiles.length === 0) {
-      alert("Please upload at least one raw video clip.");
+    if (clipFiles.length === 0 && !audioFile && !scriptText.trim()) {
+      alert("Upload video clips, OR provide audio / script text for Option 3 (Default BG Videos).");
       return;
     }
 
@@ -348,6 +349,7 @@ export default function App() {
     form.append("sinhala_font", sinhalaFont);
     form.append("enhance_mode", enhanceMode);
     form.append("edit_style", editStyle);
+    form.append("bg_category", bgCategory);
     form.append("script_text", scriptText);
     if (audioFile) form.append("audio", audioFile);
     clipFiles.forEach((f) => form.append("clips", f));
@@ -717,8 +719,24 @@ export default function App() {
               <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+                <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
               </select>
             </div>
+
+            {editStyle === "option3" && (
+              <div>
+                <label className="field-label">Default Background Video Category</label>
+                <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
+                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="astrology">Astrology / Planets & Cosmos</option>
+                  <option value="business">Business / Finance & Growth</option>
+                  <option value="nature">Nature / Travel & Safari</option>
+                  <option value="tech">Tech / AI & Cyber</option>
+                  <option value="motivation">Motivation / Dark Luxury</option>
+                  <option value="calm">Calm / Aurora Waves</option>
+                </select>
+              </div>
+            )}
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <div>
@@ -781,8 +799,24 @@ export default function App() {
               <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+                <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
               </select>
             </div>
+
+            {editStyle === "option3" && (
+              <div>
+                <label className="field-label">Default Background Video Category</label>
+                <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
+                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="astrology">Astrology / Planets & Cosmos</option>
+                  <option value="business">Business / Finance & Growth</option>
+                  <option value="nature">Nature / Travel & Safari</option>
+                  <option value="tech">Tech / AI & Cyber</option>
+                  <option value="motivation">Motivation / Dark Luxury</option>
+                  <option value="calm">Calm / Aurora Waves</option>
+                </select>
+              </div>
+            )}
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <div className="dropzone" onClick={() => audioInputRef.current?.click()}>
@@ -973,8 +1007,24 @@ export default function App() {
               <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+                <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
               </select>
             </div>
+
+            {editStyle === "option3" && (
+              <div>
+                <label className="field-label">Default Background Video Category</label>
+                <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
+                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="astrology">Astrology / Planets & Cosmos</option>
+                  <option value="business">Business / Finance & Growth</option>
+                  <option value="nature">Nature / Travel & Safari</option>
+                  <option value="tech">Tech / AI & Cyber</option>
+                  <option value="motivation">Motivation / Dark Luxury</option>
+                  <option value="calm">Calm / Aurora Waves</option>
+                </select>
+              </div>
+            )}
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <select
@@ -1016,8 +1066,24 @@ export default function App() {
               <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+                <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
               </select>
             </div>
+
+            {editStyle === "option3" && (
+              <div>
+                <label className="field-label">Default Background Video Category</label>
+                <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
+                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="astrology">Astrology / Planets & Cosmos</option>
+                  <option value="business">Business / Finance & Growth</option>
+                  <option value="nature">Nature / Travel & Safari</option>
+                  <option value="tech">Tech / AI & Cyber</option>
+                  <option value="motivation">Motivation / Dark Luxury</option>
+                  <option value="calm">Calm / Aurora Waves</option>
+                </select>
+              </div>
+            )}
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <select
@@ -1044,8 +1110,24 @@ export default function App() {
               <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+                <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
               </select>
             </div>
+
+            {editStyle === "option3" && (
+              <div>
+                <label className="field-label">Default Background Video Category</label>
+                <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
+                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="astrology">Astrology / Planets & Cosmos</option>
+                  <option value="business">Business / Finance & Growth</option>
+                  <option value="nature">Nature / Travel & Safari</option>
+                  <option value="tech">Tech / AI & Cyber</option>
+                  <option value="motivation">Motivation / Dark Luxury</option>
+                  <option value="calm">Calm / Aurora Waves</option>
+                </select>
+              </div>
+            )}
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <select

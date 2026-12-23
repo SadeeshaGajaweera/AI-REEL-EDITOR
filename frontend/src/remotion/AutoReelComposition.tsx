@@ -432,6 +432,7 @@ const FaceMotionVideo: React.FC<{
           src={segment.clip_url}
           startFrom={startFromFrame}
           playbackRate={playbackRate}
+          loop
           muted
           style={{
             width: "100%",
