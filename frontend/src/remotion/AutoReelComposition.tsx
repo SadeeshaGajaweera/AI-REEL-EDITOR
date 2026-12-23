@@ -16,9 +16,11 @@ import {
 } from "remotion";
 import { TimelineData, TimelineSegment } from "./types";
 
-const ACCENT_HEX = {
+const ACCENT_HEX: Record<string, string> = {
   orange: "#FF7A00",
   green: "#22C55E",
+  red: "#D91E2A",
+  gold: "#FACC15",
 };
 
 const BG_THEMES: Record<string, { bg: string; orb: string }> = {
@@ -280,6 +282,7 @@ const AnimatedOverlayIcon: React.FC<{
 };
 
 const STICKER_META: Record<string, { emoji: string; bg: string; label: string }> = {
+  spotify_wave: { emoji: "🎵", bg: "linear-gradient(135deg, #1DB954, #111827)", label: "BGM" },
   fire: { emoji: "🔥", bg: "linear-gradient(135deg, #FF512F, #F09819)", label: "HOT" },
   sparkle: { emoji: "✨", bg: "linear-gradient(135deg, #A855F7, #00E5FF)", label: "MAGIC" },
   arrow_up: { emoji: "📈", bg: "linear-gradient(135deg, #16A34A, #22C55E)", label: "GROW" },
@@ -403,6 +406,14 @@ const FaceMotionVideo: React.FC<{
     scale = interpolate(progress, [0, 1], [1.02, 1.1]);
   }
 
+  // Millisecond background blur pulse VFX (sharp -> 9px blur for ~350ms -> sharp)
+  const blurPulsePx = segment.blur_pulse
+    ? interpolate(frame, [0, 4, 10, 18], [0, 9, 8, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
+
   const startFromFrame = Math.max(0, Math.round(segment.trim_start * 30));
   const { isRendering } = useRemotionEnvironment();
   const VideoComp = isRendering ? OffthreadVideo : Video;
@@ -429,7 +440,7 @@ const FaceMotionVideo: React.FC<{
             objectPosition: `${(cx * 100).toFixed(1)}% ${(cy * 100).toFixed(1)}%`,
             transformOrigin: `${cx * 100}% ${cy * 100}%`,
             transform: `scale(${scale.toFixed(4)}) translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%) rotate(${rot.toFixed(2)}deg)`,
-            filter: "contrast(1.07) saturate(1.14)",
+            filter: `contrast(1.07) saturate(1.14)${blurPulsePx > 0.3 ? ` blur(${blurPulsePx.toFixed(1)}px)` : ""}`,
           }}
         />
       ) : null}
@@ -597,6 +608,337 @@ const SegmentScene: React.FC<{
     fps,
     config: { damping: 12, stiffness: 210, mass: 0.6 },
   });
+
+  if (segment.layout_style === "gold_blur_stack") {
+    const words = segment.words || [];
+    const topWord = words.length >= 3 ? words[0]?.word : "";
+    const midWord =
+      words.find((w) => w.highlight)?.word ||
+      (words.length >= 2 ? words[Math.floor(words.length / 2)]?.word : segment.text);
+    const botWords = words
+      .filter((w) => w.word !== topWord && w.word !== midWord)
+      .map((w) => w.word)
+      .join(" ");
+    const sizeMult = segment.font_scale ?? 1.0;
+
+    return (
+      <AbsoluteFill style={{ opacity: crossIn }}>
+        <FaceMotionVideo
+          segment={{ ...segment, blur_pulse: segment.blur_pulse ?? true }}
+          durationFrames={durationFrames}
+          isIntro={isIntro}
+        />
+        <AnimatedSticker
+          stickerType={segment.sticker_type}
+          textOffsetFrames={textOffsetFrames}
+          textDurationFrames={textDurationFrames}
+        />
+        {textVisible && (
+          <div
+            style={{
+              position: "absolute",
+              left: `${segment.text_x ?? 50}%`,
+              top: `${segment.text_y ?? 52}%`,
+              transform: `translate(-50%, -50%) scale(${enterSpring.toFixed(3)})`,
+              width: "90%",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              textAlign: "center",
+              zIndex: 4,
+              pointerEvents: "none",
+            }}
+          >
+            {topWord ? (
+              <div
+                style={{
+                  fontFamily: sinhalaFontStack,
+                  fontSize: 66 * sizeMult,
+                  fontWeight: 800,
+                  color: segment.text_hex || "#FFFFFF",
+                  transform: "rotate(-6deg) translateX(-90px)",
+                  marginBottom: -12,
+                  textShadow: "0 8px 24px rgba(0,0,0,0.9)",
+                }}
+              >
+                {topWord}
+              </div>
+            ) : null}
+            <div
+              style={{
+                fontFamily: sinhalaFontStack,
+                fontSize: (midWord.length > 10 ? 105 : 138) * sizeMult,
+                fontWeight: 900,
+                lineHeight: 1.05,
+                color: segment.highlight_hex || "#FACC15",
+                textShadow: "0 12px 34px rgba(0,0,0,0.92), 0 0 38px rgba(250,204,21,0.55)",
+              }}
+            >
+              {midWord}
+            </div>
+            {botWords ? (
+              <div
+                style={{
+                  fontFamily: sinhalaFontStack,
+                  fontSize: 58 * sizeMult,
+                  fontWeight: 800,
+                  color: segment.text_hex || "#FFFFFF",
+                  marginTop: 4,
+                  textShadow: "0 8px 22px rgba(0,0,0,0.95)",
+                }}
+              >
+                {botWords}
+              </div>
+            ) : null}
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "paper_editorial") {
+    const imgZoom = interpolate(frame, [0, Math.max(1, durationFrames)], [1.0, 1.08]);
+    const redAccent = segment.highlight_hex || "#D91E2A";
+    return (
+      <AbsoluteFill
+        style={{
+          opacity: crossIn,
+          background: "radial-gradient(circle at 50% 45%, #F4F3EE 0%, #E3E1DA 100%)",
+          color: "#141414",
+        }}
+      >
+        {/* Editorial HUD: Barcode top-right & + + + markers */}
+        <div style={{ position: "absolute", top: 96, right: 64, display: "flex", gap: 4, opacity: 0.78 }}>
+          {[6, 2, 4, 2, 7, 3, 2, 5, 2, 6].map((w, i) => (
+            <div key={i} style={{ width: w, height: 34, background: "#141414" }} />
+          ))}
+        </div>
+        <div style={{ position: "absolute", top: 100, left: 64, fontFamily: DISPLAY_STACK, fontSize: 28, fontWeight: 800, letterSpacing: 12, color: "#141414", opacity: 0.65 }}>
+          + + +
+        </div>
+        <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", opacity: 0.2 }} viewBox="0 0 1080 1920">
+          <path d="M 80 350 Q 540 200 1020 540" stroke="#141414" strokeWidth="3" fill="none" />
+          <path d="M 60 1540 Q 560 1320 1040 1620" stroke="#141414" strokeWidth="3" fill="none" />
+        </svg>
+
+        {segment.bg_image_url && (
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              top: "52%",
+              transform: `translate(-50%, -50%) scale(${imgZoom.toFixed(3)})`,
+              width: "76%",
+              height: "44%",
+              borderRadius: 28,
+              overflow: "hidden",
+              boxShadow: "0 24px 60px rgba(0,0,0,0.22)",
+              border: "3px solid rgba(20,20,20,0.12)",
+            }}
+          >
+            <Img src={segment.bg_image_url} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          </div>
+        )}
+
+        <AnimatedSticker
+          stickerType={segment.sticker_type}
+          textOffsetFrames={textOffsetFrames}
+          textDurationFrames={textDurationFrames}
+        />
+
+        {textVisible && (
+          <div
+            style={{
+              position: "absolute",
+              left: `${segment.text_x ?? 50}%`,
+              top: `${segment.text_y ?? (segment.bg_image_url ? 23 : 50)}%`,
+              transform: `translate(-50%, -50%) scale(${enterSpring.toFixed(3)})`,
+              width: "88%",
+              textAlign: "center",
+              zIndex: 4,
+            }}
+          >
+            <div style={{ fontFamily: sinhalaFontStack, fontSize: 82 * (segment.font_scale ?? 1.0), fontWeight: 900, lineHeight: 1.15 }}>
+              {segment.words.map((w, i) => (
+                <span
+                  key={i}
+                  style={{
+                    color: w.highlight ? redAccent : (segment.text_hex || "#141414"),
+                    marginRight: 16,
+                    display: "inline-block",
+                  }}
+                >
+                  {w.word}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "noir_spotlight") {
+    const lensX = interpolate(frame, [0, Math.max(1, durationFrames)], [32, 68]);
+    const lensY = 48 + Math.sin((frame / fps) * 3) * 6;
+    return (
+      <AbsoluteFill style={{ opacity: crossIn, backgroundColor: "#08090C" }}>
+        {/* Corner reticle marks */}
+        <div style={{ position: "absolute", top: 96, left: 64, width: 48, height: 48, borderTop: "3px solid rgba(255,255,255,0.5)", borderLeft: "3px solid rgba(255,255,255,0.5)" }} />
+        <div style={{ position: "absolute", bottom: 110, right: 64, width: 48, height: 48, borderBottom: "3px solid rgba(255,255,255,0.5)", borderRight: "3px solid rgba(255,255,255,0.5)" }} />
+
+        {/* Magnifying spotlight VFX ring */}
+        <div
+          style={{
+            position: "absolute",
+            left: `${lensX}%`,
+            top: `${lensY}%`,
+            transform: "translate(-50%, -50%)",
+            width: 390,
+            height: 390,
+            borderRadius: "50%",
+            border: "5px solid rgba(255,255,255,0.65)",
+            background: "radial-gradient(circle, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.03) 65%, transparent 100%)",
+            boxShadow: "0 0 80px rgba(255,255,255,0.15)",
+            pointerEvents: "none",
+          }}
+        />
+
+        {textVisible && (
+          <div
+            style={{
+              position: "absolute",
+              left: `${segment.text_x ?? 50}%`,
+              top: `${segment.text_y ?? 50}%`,
+              transform: "translate(-50%, -50%)",
+              width: "90%",
+              zIndex: 4,
+            }}
+          >
+            <Sequence from={textOffsetFrames} durationInFrames={Math.max(1, textDurationFrames)} layout="none">
+              <KineticWords
+                segment={{ ...segment, highlight_hex: segment.highlight_hex || "#FFFFFF" }}
+                textDurationFrames={textDurationFrames}
+                fontFamily={sinhalaFontStack}
+                fontSize={74}
+              />
+            </Sequence>
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "collage_stickers") {
+    const waveFloat = Math.sin((frame / fps) * 4) * 10;
+    return (
+      <AbsoluteFill
+        style={{
+          opacity: crossIn,
+          background: "linear-gradient(135deg, #5A5C60 0%, #232529 55%, #0D0E12 100%)",
+        }}
+      >
+        {segment.bg_image_url ? (
+          <AbsoluteFill style={{ overflow: "hidden" }}>
+            <Img
+              src={segment.bg_image_url}
+              style={{ width: "100%", height: "100%", objectFit: "cover", filter: "brightness(0.58) contrast(1.12)" }}
+            />
+          </AbsoluteFill>
+        ) : (
+          <FaceMotionVideo segment={segment} durationFrames={durationFrames} isIntro={isIntro} />
+        )}
+
+        {/* Floating Spotify-style waveform bars */}
+        {[0, 1, 2].map((idx) => (
+          <div
+            key={idx}
+            style={{
+              position: "absolute",
+              top: 220 + idx * 115,
+              left: idx % 2 === 0 ? 70 : undefined,
+              right: idx % 2 === 1 ? 70 : undefined,
+              padding: "12px 22px",
+              borderRadius: 18,
+              background: "rgba(18,18,22,0.88)",
+              border: "1.5px solid rgba(255,255,255,0.28)",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              transform: `rotate(${idx % 2 === 0 ? -8 : 7}deg) translateY(${(waveFloat * (idx + 1) * 0.4).toFixed(1)}px)`,
+              boxShadow: "0 16px 36px rgba(0,0,0,0.45)",
+              zIndex: 3,
+            }}
+          >
+            <div style={{ width: 22, height: 22, borderRadius: "50%", background: "#1DB954" }} />
+            {[12, 24, 16, 30, 14, 26, 18, 10, 22].map((h, bi) => (
+              <div
+                key={bi}
+                style={{
+                  width: 5,
+                  height: h + Math.sin((frame / fps) * 12 + bi) * 5,
+                  borderRadius: 4,
+                  background: "#FFFFFF",
+                }}
+              />
+            ))}
+          </div>
+        ))}
+
+        {textVisible && (
+          <div
+            style={{
+              position: "absolute",
+              left: `${segment.text_x ?? 50}%`,
+              top: `${segment.text_y ?? 70}%`,
+              transform: "translate(-50%, -50%)",
+              width: "90%",
+              zIndex: 4,
+            }}
+          >
+            <Sequence from={textOffsetFrames} durationInFrames={Math.max(1, textDurationFrames)} layout="none">
+              <KineticWords
+                segment={{ ...segment, highlight_hex: segment.highlight_hex || "#D91E2A" }}
+                textDurationFrames={textDurationFrames}
+                fontFamily={sinhalaFontStack}
+                fontSize={64}
+              />
+            </Sequence>
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "paper_outro") {
+    return (
+      <AbsoluteFill
+        style={{
+          opacity: crossIn,
+          background: "radial-gradient(circle at 50% 45%, #F6F5F0 0%, #E7E5DE 100%)",
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        {textVisible && (
+          <div
+            style={{
+              position: "absolute",
+              left: `${segment.text_x ?? 50}%`,
+              top: `${segment.text_y ?? 50}%`,
+              transform: `translate(-50%, -50%) scale(${enterSpring.toFixed(3)})`,
+              width: "84%",
+              textAlign: "center",
+            }}
+          >
+            <div style={{ fontFamily: sinhalaFontStack, fontSize: 58 * (segment.font_scale ?? 1.0), fontWeight: 800, color: segment.text_hex || "#141414", lineHeight: 1.35 }}>
+              {segment.text}
+            </div>
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
 
   if (segment.layout_style === "motion_card") {
     const orbShift = interpolate(frame, [0, Math.max(1, durationFrames)], [-45, 45]);

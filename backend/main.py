@@ -127,6 +127,7 @@ def _run_analysis_pipeline(
     sinhala_font: str,
     enhance_mode: str,
     script_text: str,
+    edit_style: str,
     base_url: str,
     raw_audio_path: Optional[Path],
     raw_clip_paths: List[Path],
@@ -198,6 +199,7 @@ def _run_analysis_pipeline(
                 audio_duration=audio_duration,
                 style_hint=style_hint,
                 script_text=script_text,
+                edit_style=edit_style,
             )
 
         _set_status(project_id, "processing", 66, "Gemini AI selecting best footage, face tracking & slow-mo/speed-up...")
@@ -243,6 +245,7 @@ async def analyze_project(
     sinhala_font: str = Form("gemunu"),
     enhance_mode: str = Form("vibrant"),
     script_text: str = Form(""),
+    edit_style: str = Form("option1"),
     audio: Optional[UploadFile] = File(None),
     clips: List[UploadFile] = File(...),
 ) -> Dict[str, Any]:
@@ -279,7 +282,7 @@ async def analyze_project(
 
     thread = threading.Thread(
         target=_run_analysis_pipeline,
-        args=(project_id, api_key.strip(), style_hint, sinhala_font, enhance_mode, script_text, base_url, raw_audio_path, raw_clip_paths),
+        args=(project_id, api_key.strip(), style_hint, sinhala_font, enhance_mode, script_text, edit_style, base_url, raw_audio_path, raw_clip_paths),
         daemon=True,
     )
     thread.start()

@@ -4,7 +4,12 @@ export type LayoutStyle =
   | "kinetic_pop"
   | "glass_pill"
   | "motion_card"
-  | "broll_float";
+  | "broll_float"
+  | "gold_blur_stack"
+  | "paper_editorial"
+  | "noir_spotlight"
+  | "collage_stickers"
+  | "paper_outro";
 
 export type MotionType =
   | "face_zoom_in"
@@ -33,7 +38,7 @@ export interface TimelineSegment {
   bg_image_url?: string;
   badge?: string;
   emphasis_words?: string[];
-  accent_color: "orange" | "green";
+  accent_color: "orange" | "green" | "red" | "gold";
   text_hex?: string;
   highlight_hex?: string;
   text_x?: number;
@@ -42,6 +47,7 @@ export interface TimelineSegment {
   bg_theme?: string;
   icon_type?: string;
   sticker_type?: string;
+  blur_pulse?: boolean;
   layout_style: LayoutStyle;
   sfx: string;
   visual_cue: string;

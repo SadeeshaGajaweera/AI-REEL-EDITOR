@@ -61,6 +61,11 @@ interface SavedProjectItem {
 
 const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string }> = [
   { value: "kinetic_pop", label: "Kinetic Pop (Clean Text)" },
+  { value: "gold_blur_stack", label: "Opt2: Gold Stack + Blur VFX" },
+  { value: "paper_editorial", label: "Opt2: Editorial Paper + Red" },
+  { value: "noir_spotlight", label: "Opt2: Dark Magnify Spotlight" },
+  { value: "collage_stickers", label: "Opt2: Collage + BGM Stickers" },
+  { value: "paper_outro", label: "Opt2: Minimal Paper Outro" },
   { value: "top_header", label: "Top Header + Subtitles" },
   { value: "hero_behind", label: "Hero Big Text (HI / Follow)" },
   { value: "motion_card", label: "AI Background Motion Card" },
@@ -106,6 +111,7 @@ const ICON_OPTIONS = [
 
 const STICKER_OPTIONS = [
   { value: "none", label: "Sticker: None" },
+  { value: "spotify_wave", label: "🎵 Sticker: Spotify BGM Wave" },
   { value: "fire", label: "🔥 Sticker: HOT / Viral" },
   { value: "sparkle", label: "✨ Sticker: MAGIC" },
   { value: "arrow_up", label: "📈 Sticker: GROW" },
@@ -186,6 +192,7 @@ export default function App() {
   );
   const [sinhalaFont, setSinhalaFont] = useState<string>("gemunu");
   const [enhanceMode, setEnhanceMode] = useState<string>("vibrant");
+  const [editStyle, setEditStyle] = useState<string>("option1");
   const [scriptText, setScriptText] = useState<string>("");
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [clipFiles, setClipFiles] = useState<File[]>([]);
@@ -340,6 +347,7 @@ export default function App() {
     form.append("style_hint", styleHint);
     form.append("sinhala_font", sinhalaFont);
     form.append("enhance_mode", enhanceMode);
+    form.append("edit_style", editStyle);
     form.append("script_text", scriptText);
     if (audioFile) form.append("audio", audioFile);
     clipFiles.forEach((f) => form.append("clips", f));
@@ -704,6 +712,14 @@ export default function App() {
               )}
             </div>
 
+            <div>
+              <label className="field-label">Edit Style Preset</label>
+              <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
+                <option value="option1">Option 1: Viral Talking-Head + Neon</option>
+                <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+              </select>
+            </div>
+
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <div>
                 <label className="field-label">Sinhala Font</label>
@@ -758,6 +774,14 @@ export default function App() {
                 value={scriptText}
                 onChange={(e) => setScriptText(e.target.value)}
               />
+            </div>
+
+            <div>
+              <label className="field-label">Edit Style Preset</label>
+              <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
+                <option value="option1">Option 1: Viral Talking-Head + Neon</option>
+                <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+              </select>
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -944,7 +968,15 @@ export default function App() {
                   />
                 )}
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div>
+              <label className="field-label">Edit Style Preset</label>
+              <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
+                <option value="option1">Option 1: Viral Talking-Head + Neon</option>
+                <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+              </select>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <select
                     className="select"
                     value={selectedSeg.layout_style}
@@ -979,7 +1011,15 @@ export default function App() {
                   </select>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div>
+              <label className="field-label">Edit Style Preset</label>
+              <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
+                <option value="option1">Option 1: Viral Talking-Head + Neon</option>
+                <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+              </select>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <select
                     className="select"
                     value={selectedSeg.clip_index}
@@ -999,7 +1039,15 @@ export default function App() {
                 </div>
 
                 {/* STICKER & ASMR / SFX SELECTORS */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div>
+              <label className="field-label">Edit Style Preset</label>
+              <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
+                <option value="option1">Option 1: Viral Talking-Head + Neon</option>
+                <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
+              </select>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <select
                     className="select"
                     value={selectedSeg.sticker_type || "none"}
@@ -1069,6 +1117,14 @@ export default function App() {
                 )}
 
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedSeg.blur_pulse)}
+                      onChange={(e) => handleSegmentUpdate(selectedSeg.id, { blur_pulse: e.target.checked })}
+                    />
+                    Blur VFX
+                  </label>
                   <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
                     Txt
                     <input type="color" value={selectedSeg.text_hex || "#FFFFFF"} onChange={(e) => handleSegmentUpdate(selectedSeg.id, { text_hex: e.target.value })} style={{ width: 24, height: 24, border: "none", background: "none", cursor: "pointer" }} />

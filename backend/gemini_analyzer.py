@@ -239,6 +239,7 @@ def analyze_audio_with_gemini(
     audio_duration: float,
     style_hint: str = "Viral Sinhala/English kinetic reel (fast cuts, bold highlights, glassmorphic cards, face zoom)",
     script_text: str = "",
+    edit_style: str = "option1",
 ) -> Dict[str, Any]:
     """Transcribe audio with Gemini and generate a kinetic reel subtitle + SFX plan."""
     client = _make_client(api_key)
@@ -287,6 +288,25 @@ EXACT USER-PROVIDED SCRIPT / TEXT (ALIGN THIS EXACT TEXT TO THE AUDIO):
 IMPORTANT: Use the exact words and spelling from the user-provided script above, and map each phrase/word to its exact spoken timestamp in the audio.
 """
 
+    if edit_style == "option2":
+        layout_guide = """
+   - `layout_style` (OPTION 2 — EDITORIAL PAPER, GOLD BLUR VFX & DARK SPOTLIGHT):
+     * "gold_blur_stack": Talking-head video with a millisecond background blur pulse + 3-tier stacked text (small tilted top word, GIANT gold gradient center word in `emphasis_words`, white bottom line). Use for key talking-head hooks!
+     * "paper_editorial": Off-white textured paper background (#ECEBE6) with barcode HUD, `+ + +` markers, bold crimson-red (#D91E2A) & charcoal-black Sinhala typography, and an AI editorial illustration (`image_prompt`).
+     * "noir_spotlight": Pitch-black (#0A0A0C) dramatic scene with crisp white text, corner reticle marks, and a sweeping magnifying-glass spotlight VFX.
+     * "collage_stickers": Moody split-shadow editorial scene with floating Spotify/music waveform stickers (`sticker_type`: "spotify_wave") and AI visual collage (`image_prompt`).
+     * "paper_outro": Minimalist centered clean black text on off-white paper for the final takeaway / CTA.
+     * "kinetic_pop": Direct talking-head clip with crisp two-tone typography and subtle blur pulse on cut.
+   - `blur_pulse`: true on "gold_blur_stack" and punchy talking-head cuts (blurs background video for ~350ms so text pops), false otherwise."""
+    else:
+        layout_guide = """
+   - `layout_style`:
+     * "kinetic_pop": (USE THIS FOR ~60% OF SEGMENTS) Clean direct two-tone kinetic typography directly over the video (NO box around text), crisp white + orange/green/cyan highlight words.
+     * "top_header": (LIKE VIRAL REEL HOOKS) Giant bold 1-3 word impact header at the TOP (e.g. "NO FEES", "EXPERIENCE", "A to Z", "START NOW") in `header_text`, paired with clean lower-third spoken subtitle in `text`.
+     * "hero_behind": Giant bold impact word (e.g. "HI", "Follow", short 1-2 word hook)
+     * "motion_card": Full-screen dark gradient kinetic text card with an AI-generated background image (`image_prompt`) for 1-2 key emotional/quote statements.
+     * "broll_float": Rounded-corner floating B-roll or AI-generated visual card over stylized background."""
+
     prompt = f"""
 You are an expert viral short-form video editor (TikTok / Instagram Reels / YouTube Shorts) specializing in frame-accurate kinetic typography edits in Sinhala, English, and Singlish (mixed Sinhala + English).
 
@@ -304,21 +324,16 @@ CRITICAL TIMING & VERBATIM SYNC RULES:
    - Keep English terms/buzzwords in English (e.g., "Content", "Followers", "Business", "Trust", "Idea", "Staff", "Follow", "Video editor")
    - If the audio is purely English or instrumental/music with beats, generate punchy English captions or beat-synced hooks.
    - Keep each segment's `text` VERY SHORT (1 to 4 words max — break longer sentences into multiple fast-paced segments!) so text can be displayed BIG and bold on a 9:16 phone screen.
-7. Keep segments tight (0.5s to 2.0s each) and match the exact style of viral Sinhala/English talking-head reels:
-   - `layout_style`:
-     * "kinetic_pop": (USE THIS FOR ~60% OF SEGMENTS) Clean direct two-tone kinetic typography directly over the video (NO box around text), crisp white + orange/green/cyan highlight words.
-     * "top_header": (LIKE VIRAL REEL HOOKS) Giant bold 1-3 word impact header at the TOP (e.g. "NO FEES", "EXPERIENCE", "A to Z", "START NOW") in `header_text`, paired with clean lower-third spoken subtitle in `text`.
-     * "hero_behind": Giant bold impact word (e.g. "HI", "Follow", short 1-2 word hook)
-     * "motion_card": Full-screen dark gradient kinetic text card with an AI-generated background image (`image_prompt`) for 1-2 key emotional/quote statements.
-     * "broll_float": Rounded-corner floating B-roll or AI-generated visual card over stylized background.
+7. Keep segments tight (0.5s to 2.0s each) and match the exact style:
+{layout_guide}
    - `header_text`: Short 1-3 word uppercase impact header ONLY for "top_header" (otherwise "").
-   - `image_prompt`: Whenever the speaker mentions a concrete object, place, action, or concept (e.g. "safari jeep" -> "rugged safari jeep driving through Sri Lankan wilderness, golden hour, vertical", "money / laptop / coffee / studio" -> relevant visual), write a concise English `image_prompt` (for 3 to 5 key segments). Otherwise "".
+   - `image_prompt`: Whenever the speaker mentions a concrete object, place, action, or concept (e.g. "safari jeep" -> "rugged safari jeep driving through Sri Lankan wilderness, golden hour, vertical", "brain / thinking" -> "minimalist monochrome anatomical brain illustration on clean paper background", "music / edit" -> "classical marble bust typing on laptop, moody editorial lighting"), write a concise English `image_prompt` (for 3 to 5 key segments). Otherwise "".
    - `image_placement`: "background" (full-screen atmospheric visual behind text) or "floating_card" (rounded floating card beside/above speaker).
    - `icon_type`: Choose an animated icon overlay when relevant: "call" (phone numbers, "කතා කරන්න", "අමතන්න", "call"), "whatsapp" ("WhatsApp"), "message" ("DM", "message", "comment"), "follow" ("follow", "subscribe"), "location" (travel, places, safari), "money" (price, "රුපියල්", rupees, salary), or "none".
-   - `sticker_type`: Choose an animated reaction sticker when relevant: "fire", "sparkle", "arrow_up", "check", "heart", "star", "warning", "camera", "clock", "crown", or "none".
+   - `sticker_type`: Choose an animated reaction sticker when relevant: "spotify_wave", "fire", "sparkle", "arrow_up", "check", "heart", "star", "warning", "camera", "clock", "crown", or "none".
    - `badge`: ALWAYS `""` (empty string — do NOT add numbers above texts!)
    - `emphasis_words`: 1-2 key words in `text` to highlight in accent color
-   - `accent_color`: "orange" or "green"
+   - `accent_color`: "orange", "green", "red", or "gold"
    - `sfx`: "whoosh", "pop", "boom", "riser", "click", "chime", "asmr_tap", "asmr_paper", "asmr_keyboard", "asmr_shimmer", "asmr_ting", or "none" (use tactile ASMR sounds for reveals, icons, and text popups!)
    - `visual_cue`: "talking_head_face", "broll_action", or "motion_graphics"
    - `words`: array of {{ "word": string, "start": float, "end": float, "highlight": bool }}
@@ -331,15 +346,23 @@ Return ONLY valid JSON matching this exact schema:
       "id": 1,
       "start": 0.0,
       "end": 1.6,
-      "text": "HI",
+      "text": "අපේ අලුත්ම වැඩේ",
+      "header_text": "",
+      "image_prompt": "",
+      "image_placement": "floating_card",
+      "icon_type": "none",
+      "sticker_type": "none",
+      "blur_pulse": true,
       "badge": "",
-      "emphasis_words": ["HI"],
-      "accent_color": "orange",
-      "layout_style": "hero_behind",
-      "sfx": "boom",
+      "emphasis_words": ["අලුත්ම"],
+      "accent_color": "gold",
+      "layout_style": "{'gold_blur_stack' if edit_style == 'option2' else 'kinetic_pop'}",
+      "sfx": "whoosh",
       "visual_cue": "talking_head_face",
       "words": [
-        {{"word": "HI", "start": 0.05, "end": 0.8, "highlight": true}}
+        {{"word": "අපේ", "start": 0.05, "end": 0.45, "highlight": false}},
+        {{"word": "අලුත්ම", "start": 0.45, "end": 1.0, "highlight": true}},
+        {{"word": "වැඩේ", "start": 1.0, "end": 1.55, "highlight": false}}
       ]
     }}
   ]
@@ -369,8 +392,12 @@ Return ONLY valid JSON matching this exact schema:
         if cleaned and s < cleaned[-1]["end"]:
             cleaned[-1]["end"] = round(max(cleaned[-1]["start"] + 0.12, s), 3)
         style = seg.get("layout_style", "kinetic_pop")
-        if style not in {"hero_behind", "kinetic_pop", "glass_pill", "motion_card", "broll_float", "top_header"}:
-            style = "kinetic_pop"
+        valid_styles = {
+            "hero_behind", "kinetic_pop", "glass_pill", "motion_card", "broll_float", "top_header",
+            "gold_blur_stack", "paper_editorial", "noir_spotlight", "collage_stickers", "paper_outro",
+        }
+        if style not in valid_styles:
+            style = "gold_blur_stack" if edit_style == "option2" else "kinetic_pop"
         sfx = seg.get("sfx", "pop")
         valid_sfx = {
             "whoosh", "pop", "boom", "riser", "click", "chime",
@@ -379,8 +406,8 @@ Return ONLY valid JSON matching this exact schema:
         if sfx not in valid_sfx:
             sfx = "asmr_tap"
         accent = seg.get("accent_color", "orange")
-        if accent not in {"orange", "green"}:
-            accent = "orange"
+        if accent not in {"orange", "green", "red", "gold"}:
+            accent = "gold" if edit_style == "option2" else "orange"
 
         raw_icon = str(seg.get("icon_type", "")).strip().lower()
         if raw_icon not in {"call", "whatsapp", "message", "follow", "location", "money", "none"}:
@@ -389,7 +416,7 @@ Return ONLY valid JSON matching this exact schema:
         icon_type = inferred_icon if inferred_icon != "none" else raw_icon
 
         raw_sticker = str(seg.get("sticker_type", "")).strip().lower()
-        if raw_sticker not in {"fire", "sparkle", "arrow_up", "check", "heart", "star", "warning", "camera", "clock", "crown", "none"}:
+        if raw_sticker not in {"spotify_wave", "fire", "sparkle", "arrow_up", "check", "heart", "star", "warning", "camera", "clock", "crown", "none"}:
             raw_sticker = "none"
         inferred_sticker = _infer_sticker_type(str(seg.get("text", "")))
         sticker_type = inferred_sticker if inferred_sticker != "none" else raw_sticker
@@ -397,6 +424,8 @@ Return ONLY valid JSON matching this exact schema:
         img_placement = str(seg.get("image_placement", "floating_card")).strip().lower()
         if img_placement not in {"background", "floating_card"}:
             img_placement = "floating_card"
+
+        blur_pulse = bool(seg.get("blur_pulse", style == "gold_blur_stack" or (edit_style == "option2" and idx % 3 == 0)))
 
         item = {
             "id": idx + 1,
@@ -408,6 +437,7 @@ Return ONLY valid JSON matching this exact schema:
             "image_placement": img_placement,
             "icon_type": icon_type,
             "sticker_type": sticker_type,
+            "blur_pulse": blur_pulse,
             "badge": "",
             "emphasis_words": list(seg.get("emphasis_words") or []),
             "accent_color": accent,
