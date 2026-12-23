@@ -61,6 +61,11 @@ interface SavedProjectItem {
 
 const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string }> = [
   { value: "kinetic_pop", label: "Kinetic Pop (Clean Text)" },
+  { value: "hastha_palm_reveal", label: "Opt4: Hastha Palm Reveal" },
+  { value: "hastha_feature_cards", label: "Opt4: Hastha Gold Grid Cards" },
+  { value: "hastha_steps", label: "Opt4: Hastha Numbered Steps" },
+  { value: "hastha_price_rays", label: "Opt4: Hastha Rays & Price Cards" },
+  { value: "hastha_kinetic_gold", label: "Opt4: Hastha Royal Kinetic Gold" },
   { value: "gold_blur_stack", label: "Opt2: Gold Stack + Blur VFX" },
   { value: "paper_editorial", label: "Opt2: Editorial Paper + Red" },
   { value: "noir_spotlight", label: "Opt2: Dark Magnify Spotlight" },
@@ -720,14 +725,16 @@ export default function App() {
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
+                <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
               </select>
             </div>
 
-            {editStyle === "option3" && (
+            {(editStyle === "option3" || editStyle === "option4") && (
               <div>
                 <label className="field-label">Default Background Video Category</label>
                 <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
-                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="auto">Auto (AI Picks by Topic / Hastha Rahas)</option>
+                  <option value="hastha_rahas">Hastha Rahas (Royal Maroon + Gold Zodiac)</option>
                   <option value="astrology">Astrology / Planets & Cosmos</option>
                   <option value="business">Business / Finance & Growth</option>
                   <option value="nature">Nature / Travel & Safari</option>
@@ -800,14 +807,16 @@ export default function App() {
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
+                <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
               </select>
             </div>
 
-            {editStyle === "option3" && (
+            {(editStyle === "option3" || editStyle === "option4") && (
               <div>
                 <label className="field-label">Default Background Video Category</label>
                 <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
-                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="auto">Auto (AI Picks by Topic / Hastha Rahas)</option>
+                  <option value="hastha_rahas">Hastha Rahas (Royal Maroon + Gold Zodiac)</option>
                   <option value="astrology">Astrology / Planets & Cosmos</option>
                   <option value="business">Business / Finance & Growth</option>
                   <option value="nature">Nature / Travel & Safari</option>
@@ -1002,20 +1011,36 @@ export default function App() {
                   />
                 )}
 
+                {selectedSeg.layout_style.startsWith("hastha_") && selectedSeg.layout_style !== "hastha_kinetic_gold" && (
+                  <textarea
+                    className="textarea"
+                    rows={2}
+                    placeholder="Card / Step items (one per line)..."
+                    value={(selectedSeg.sub_items || []).join("\n")}
+                    onChange={(e) =>
+                      handleSegmentUpdate(selectedSeg.id, {
+                        sub_items: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean),
+                      })
+                    }
+                  />
+                )}
+
                 <div>
               <label className="field-label">Edit Style Preset</label>
               <select className="select" value={editStyle} onChange={(e) => setEditStyle(e.target.value)}>
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
+                <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
               </select>
             </div>
 
-            {editStyle === "option3" && (
+            {(editStyle === "option3" || editStyle === "option4") && (
               <div>
                 <label className="field-label">Default Background Video Category</label>
                 <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
-                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="auto">Auto (AI Picks by Topic / Hastha Rahas)</option>
+                  <option value="hastha_rahas">Hastha Rahas (Royal Maroon + Gold Zodiac)</option>
                   <option value="astrology">Astrology / Planets & Cosmos</option>
                   <option value="business">Business / Finance & Growth</option>
                   <option value="nature">Nature / Travel & Safari</option>
@@ -1067,14 +1092,16 @@ export default function App() {
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
+                <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
               </select>
             </div>
 
-            {editStyle === "option3" && (
+            {(editStyle === "option3" || editStyle === "option4") && (
               <div>
                 <label className="field-label">Default Background Video Category</label>
                 <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
-                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="auto">Auto (AI Picks by Topic / Hastha Rahas)</option>
+                  <option value="hastha_rahas">Hastha Rahas (Royal Maroon + Gold Zodiac)</option>
                   <option value="astrology">Astrology / Planets & Cosmos</option>
                   <option value="business">Business / Finance & Growth</option>
                   <option value="nature">Nature / Travel & Safari</option>
@@ -1111,14 +1138,16 @@ export default function App() {
                 <option value="option1">Option 1: Viral Talking-Head + Neon</option>
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
+                <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
               </select>
             </div>
 
-            {editStyle === "option3" && (
+            {(editStyle === "option3" || editStyle === "option4") && (
               <div>
                 <label className="field-label">Default Background Video Category</label>
                 <select className="select" value={bgCategory} onChange={(e) => setBgCategory(e.target.value)}>
-                  <option value="auto">Auto (AI Picks by Topic — Astrology, Business, etc.)</option>
+                  <option value="auto">Auto (AI Picks by Topic / Hastha Rahas)</option>
+                  <option value="hastha_rahas">Hastha Rahas (Royal Maroon + Gold Zodiac)</option>
                   <option value="astrology">Astrology / Planets & Cosmos</option>
                   <option value="business">Business / Finance & Growth</option>
                   <option value="nature">Nature / Travel & Safari</option>

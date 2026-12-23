@@ -9,6 +9,7 @@ import numpy as np
 from .config import ASSETS_BG_DIR, VIDEO_FPS
 
 BG_CATEGORIES = [
+    "hastha_rahas",
     "astrology",
     "business",
     "nature",
@@ -187,10 +188,48 @@ def _render_calm_frames(n_frames: int) -> List[np.ndarray]:
     return frames
 
 
+def _render_hastha_rahas_frames(n_frames: int) -> List[np.ndarray]:
+    rng = np.random.default_rng(777)
+    stars = [(int(rng.integers(0, _BG_WIDTH)), int(rng.integers(0, _BG_HEIGHT)), float(rng.uniform(0.6, 2.4)), float(rng.uniform(0, 6.28))) for _ in range(95)]
+    y_grid = np.linspace(0, 1, _BG_HEIGHT, dtype=np.float32)[:, None]
+    x_grid = np.linspace(0, 1, _BG_WIDTH, dtype=np.float32)[None, :]
+    # Hastha Rahas Royal Mystic Maroon/Burgundy-Violet gradient (BGR)
+    glow = np.exp(-((x_grid - 0.5) ** 2 + (y_grid - 0.45) ** 2) * 3.8)
+    base = np.zeros((_BG_HEIGHT, _BG_WIDTH, 3), dtype=np.float32)
+    base[:, :, 0] = 24 + 34 * glow  # B
+    base[:, :, 1] = 6 + 12 * glow   # G
+    base[:, :, 2] = 36 + 52 * glow  # R (rich maroon/burgundy)
+    base_u8 = np.clip(base, 0, 255).astype(np.uint8)
+
+    frames: List[np.ndarray] = []
+    cx, cy = _BG_WIDTH // 2, int(_BG_HEIGHT * 0.48)
+    for i in range(n_frames):
+        t = (i / n_frames) * 2 * math.pi
+        frame = base_u8.copy()
+        # Subtle rotating zodiac rings in warm gold
+        for rad in (135, 195, 255):
+            cv2.circle(frame, (cx, cy), rad, (42, 78, 118), 1, cv2.LINE_AA)
+        for k in range(12):
+            ang = t * 0.25 + k * (math.pi / 6)
+            x1 = int(cx + 135 * math.cos(ang))
+            y1 = int(cy + 135 * math.sin(ang))
+            x2 = int(cx + 255 * math.cos(ang))
+            y2 = int(cy + 255 * math.sin(ang))
+            cv2.line(frame, (x1, y1), (x2, y2), (38, 68, 102), 1, cv2.LINE_AA)
+        # Twinkling golden dust particles
+        for sx, sy, sr, ph in stars:
+            tw = 0.45 + 0.55 * math.sin(t * 2 + ph)
+            ny = int((sy - (i / n_frames) * 45) % _BG_HEIGHT)
+            cv2.circle(frame, (sx, ny), max(1, int(sr)), (int(70 * tw), int(185 * tw), int(245 * tw)), -1, cv2.LINE_AA)
+        frames.append(frame)
+    return frames
+
+
 def ensure_default_backgrounds() -> Dict[str, Path]:
     """Generate categorized looping 9:16 background MP4s if missing."""
     n_frames = int(_BG_DURATION_SEC * VIDEO_FPS)
     renderers = {
+        "hastha_rahas": _render_hastha_rahas_frames,
         "astrology": _render_astrology_frames,
         "business": _render_business_frames,
         "nature": _render_nature_frames,

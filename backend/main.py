@@ -151,11 +151,14 @@ def _run_analysis_pipeline(
         audio_duration: float = 0.0
         is_silent_video = False
 
-        # If Option 3 / no raw video clips uploaded, prepare default categorized background clips
+        # If Option 3 / Option 4 with no raw video clips uploaded, prepare default categorized background clips
         if len(raw_clip_paths) == 0:
             _set_status(project_id, "processing", 15, "Preparing default animated background videos...")
             bg_lib = ensure_default_backgrounds()
-            chosen_cat = bg_category if bg_category in bg_lib else infer_bg_category(script_text or style_hint)
+            if edit_style == "option4" and bg_category == "auto":
+                chosen_cat = "hastha_rahas"
+            else:
+                chosen_cat = bg_category if bg_category in bg_lib else infer_bg_category(script_text or style_hint)
             ordered_cats = [chosen_cat] + [c for c in BG_CATEGORIES if c != chosen_cat]
             for i, cat in enumerate(ordered_cats[:3]):
                 src_bg = bg_lib[cat]
@@ -253,8 +256,8 @@ def _run_analysis_pipeline(
             audio_duration = max(4.0, float(segs[-1]["end"]) if segs else 8.0)
             raw_audio_path = create_silent_wav(raw_dir / "silent_audio.wav", audio_duration)
 
-        # If bg_category is auto in Option 3, re-pick primary default clip based on transcribed text
-        if len(raw_clip_paths) == 0 and bg_category == "auto":
+        # If bg_category is auto in Option 3 (or Option 4), re-pick primary default clip based on transcribed text
+        if len(raw_clip_paths) == 0 and bg_category == "auto" and edit_style != "option4":
             full_spoken = " ".join(s.get("text", "") for s in audio_plan.get("segments", []))
             detected_cat = infer_bg_category(f"{script_text} {full_spoken} {style_hint}")
             bg_lib = ensure_default_backgrounds()

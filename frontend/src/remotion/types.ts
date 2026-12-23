@@ -9,7 +9,12 @@ export type LayoutStyle =
   | "paper_editorial"
   | "noir_spotlight"
   | "collage_stickers"
-  | "paper_outro";
+  | "paper_outro"
+  | "hastha_palm_reveal"
+  | "hastha_feature_cards"
+  | "hastha_steps"
+  | "hastha_price_rays"
+  | "hastha_kinetic_gold";
 
 export type MotionType =
   | "face_zoom_in"
@@ -33,6 +38,7 @@ export interface TimelineSegment {
   end: number;
   text: string;
   header_text?: string;
+  sub_items?: string[];
   image_prompt?: string;
   image_placement?: "background" | "floating_card";
   bg_image_url?: string;

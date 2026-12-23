@@ -580,6 +580,125 @@ const KineticWords: React.FC<{
   );
 };
 
+const HasthaBackdrop: React.FC<{
+  segment: TimelineSegment;
+  durationFrames: number;
+  withRays?: boolean;
+}> = ({ segment, durationFrames, withRays = false }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const rot = (frame / fps) * 6;
+
+  return (
+    <AbsoluteFill
+      style={{
+        background:
+          "radial-gradient(circle at 50% 42%, #4A1432 0%, #240A18 48%, #12040B 100%)",
+      }}
+    >
+      {segment.clip_url ? (
+        <AbsoluteFill style={{ opacity: 0.42 }}>
+          <FaceMotionVideo segment={segment} durationFrames={durationFrames} />
+        </AbsoluteFill>
+      ) : null}
+
+      {/* Rotating Zodiac Wheel */}
+      <svg
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: "50%",
+          width: 980,
+          height: 980,
+          transform: `translate(-50%, -50%) rotate(${rot.toFixed(1)}deg)`,
+          opacity: 0.18,
+          pointerEvents: "none",
+        }}
+        viewBox="0 0 400 400"
+      >
+        <circle cx="200" cy="200" r="185" stroke="#E5B95C" strokeWidth="1.5" fill="none" />
+        <circle cx="200" cy="200" r="140" stroke="#E5B95C" strokeWidth="1.2" fill="none" />
+        <circle cx="200" cy="200" r="95" stroke="#E5B95C" strokeWidth="1" fill="none" />
+        {Array.from({ length: 12 }).map((_, i) => {
+          const a = (i * 30 * Math.PI) / 180;
+          return (
+            <line
+              key={i}
+              x1={200 + 95 * Math.cos(a)}
+              y1={200 + 95 * Math.sin(a)}
+              x2={200 + 185 * Math.cos(a)}
+              y2={200 + 185 * Math.sin(a)}
+              stroke="#E5B95C"
+              strokeWidth="1"
+            />
+          );
+        })}
+      </svg>
+
+      {/* Optional Rotating Sunburst Rays (for offer/price reveal) */}
+      {withRays && (
+        <svg
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: "56%",
+            width: 1400,
+            height: 1400,
+            transform: `translate(-50%, -50%) rotate(${(rot * 0.7).toFixed(1)}deg)`,
+            opacity: 0.14,
+            pointerEvents: "none",
+          }}
+          viewBox="0 0 400 400"
+        >
+          {Array.from({ length: 18 }).map((_, i) => {
+            const a1 = ((i * 20 - 5) * Math.PI) / 180;
+            const a2 = ((i * 20 + 5) * Math.PI) / 180;
+            return (
+              <polygon
+                key={i}
+                points={`200,200 ${200 + 200 * Math.cos(a1)},${200 + 200 * Math.sin(a1)} ${200 + 200 * Math.cos(a2)},${200 + 200 * Math.sin(a2)}`}
+                fill="#FACC15"
+              />
+            );
+          })}
+        </svg>
+      )}
+
+      {/* Ornate Gold Corner Filigree */}
+      {[
+        { top: 44, left: 40, rotDeg: 0 },
+        { top: 44, right: 40, rotDeg: 90 },
+        { bottom: 44, right: 40, rotDeg: 180 },
+        { bottom: 44, left: 40, rotDeg: 270 },
+      ].map((c, idx) => (
+        <svg
+          key={idx}
+          width="74"
+          height="74"
+          viewBox="0 0 80 80"
+          style={{
+            position: "absolute",
+            top: c.top,
+            left: c.left,
+            right: c.right,
+            bottom: c.bottom,
+            transform: `rotate(${c.rotDeg}deg)`,
+            opacity: 0.75,
+            pointerEvents: "none",
+          }}
+        >
+          <path d="M4 70 V14 C4 8 8 4 14 4 H70" stroke="#E5B95C" strokeWidth="3" fill="none" />
+          <path d="M14 50 V18 C14 15 15 14 18 14 H50" stroke="#E5B95C" strokeWidth="1.6" fill="none" />
+          <circle cx="14" cy="14" r="4" fill="#FACC15" />
+        </svg>
+      ))}
+    </AbsoluteFill>
+  );
+};
+
+const HASTHA_CARD_ICONS = ["❤️", "💼", "💰", "🏠", "✈️", "⭐"];
+const HASTHA_STEP_ICONS = ["📸", "📱", "📄"];
+
 const SegmentScene: React.FC<{
   segment: TimelineSegment;
   durationFrames: number;
@@ -609,6 +728,300 @@ const SegmentScene: React.FC<{
     fps,
     config: { damping: 12, stiffness: 210, mass: 0.6 },
   });
+
+  if (segment.layout_style === "hastha_palm_reveal") {
+    const callouts = (segment.sub_items && segment.sub_items.length > 0)
+      ? segment.sub_items
+      : ["හද රේඛාව", "හිස් රේඛාව", "ජීවන රේඛාව"];
+    const lineDraw = interpolate(frame, [4, 24], [220, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    return (
+      <AbsoluteFill style={{ opacity: crossIn }}>
+        <HasthaBackdrop segment={segment} durationFrames={durationFrames} />
+        <AnimatedSticker stickerType={segment.sticker_type} textOffsetFrames={textOffsetFrames} textDurationFrames={textDurationFrames} />
+        {textVisible && (
+          <div style={{ position: "absolute", top: 155, width: "100%", textAlign: "center", padding: "0 48px", zIndex: 4 }}>
+            <div style={{ fontFamily: sinhalaFontStack, fontSize: 72 * (segment.font_scale ?? 1.0), fontWeight: 900, color: "#FACC15", textShadow: "0 10px 30px rgba(0,0,0,0.9), 0 0 28px rgba(250,204,21,0.45)", transform: `scale(${enterSpring.toFixed(3)})` }}>
+              {segment.text}
+            </div>
+          </div>
+        )}
+        {/* Glowing Golden Palm SVG + Animated Palm Lines */}
+        <div style={{ position: "absolute", left: "50%", top: "55%", transform: "translate(-50%, -50%)", zIndex: 3 }}>
+          <svg width="430" height="520" viewBox="0 0 300 360" fill="none">
+            <path
+              d="M95 320 V200 L72 135 C68 122 85 114 94 128 L112 168 V74 C112 60 132 60 132 74 V156 V48 C132 34 154 34 154 48 V156 V62 C154 48 176 48 176 62 V164 V95 C176 82 196 82 196 95 V215 L224 176 C234 164 250 176 240 192 L198 268 V320 Z"
+              stroke="#E5B95C"
+              strokeWidth="4.5"
+              fill="rgba(74, 20, 50, 0.55)"
+            />
+            <circle cx="152" cy="222" r="22" stroke="#FACC15" strokeWidth="2.5" fill="rgba(250,204,21,0.18)" />
+            <path d="M112 196 Q155 184 192 204" stroke="#38BDF8" strokeWidth="4" strokeDasharray="220" strokeDashoffset={lineDraw} strokeLinecap="round" />
+            <path d="M110 218 Q152 222 188 238" stroke="#FACC15" strokeWidth="4" strokeDasharray="220" strokeDashoffset={lineDraw} strokeLinecap="round" />
+            <path d="M126 205 Q138 258 164 294" stroke="#FB7185" strokeWidth="4" strokeDasharray="220" strokeDashoffset={lineDraw} strokeLinecap="round" />
+          </svg>
+        </div>
+        {/* Floating Callout Badges */}
+        {callouts.slice(0, 4).map((label, ci) => {
+          const pop = spring({ frame: Math.max(0, frame - (textOffsetFrames + 6 + ci * 5)), fps, config: { damping: 11, stiffness: 220 } });
+          const positions = [
+            { top: "39%", left: "6%" },
+            { top: "49%", right: "6%" },
+            { top: "63%", left: "6%" },
+            { top: "73%", right: "6%" },
+          ][ci];
+          return (
+            <div
+              key={ci}
+              style={{
+                position: "absolute",
+                ...positions,
+                padding: "10px 20px",
+                borderRadius: 14,
+                background: "rgba(36, 10, 24, 0.88)",
+                border: "1.8px solid #E5B95C",
+                color: "#FFFFFF",
+                fontFamily: sinhalaFontStack,
+                fontSize: 30,
+                fontWeight: 800,
+                boxShadow: "0 12px 30px rgba(0,0,0,0.65)",
+                transform: `scale(${pop.toFixed(3)})`,
+                opacity: pop,
+                zIndex: 5,
+              }}
+            >
+              {label}
+            </div>
+          );
+        })}
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "hastha_feature_cards") {
+    const items = (segment.sub_items && segment.sub_items.length > 0)
+      ? segment.sub_items
+      : ["ආදරය හා විවාහය", "රැකියාව හා ව්‍යාපාර", "ධනය හා භාග්‍යය", "පවුල් ජීවිතය", "විදේශ ගමන්", "ඉදිරි මඟ"];
+    return (
+      <AbsoluteFill style={{ opacity: crossIn }}>
+        <HasthaBackdrop segment={segment} durationFrames={durationFrames} />
+        {textVisible && (
+          <div style={{ position: "absolute", top: 135, width: "100%", textAlign: "center", padding: "0 44px", zIndex: 4 }}>
+            <div style={{ fontFamily: sinhalaFontStack, fontSize: 66 * (segment.font_scale ?? 1.0), fontWeight: 900, color: "#FACC15", textShadow: "0 10px 28px rgba(0,0,0,0.9)", transform: `scale(${enterSpring.toFixed(3)})` }}>
+              {segment.text}
+            </div>
+          </div>
+        )}
+        <div
+          style={{
+            position: "absolute",
+            top: "54%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            width: "88%",
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 22,
+            zIndex: 4,
+          }}
+        >
+          {items.slice(0, 6).map((label, idx) => {
+            const pop = spring({ frame: Math.max(0, frame - (textOffsetFrames + idx * 4)), fps, config: { damping: 10, stiffness: 240, mass: 0.55 } });
+            return (
+              <div
+                key={idx}
+                style={{
+                  background: "linear-gradient(145deg, rgba(64, 22, 82, 0.92), rgba(32, 10, 44, 0.95))",
+                  border: "2.2px solid #E5B95C",
+                  borderRadius: 24,
+                  padding: "26px 16px",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: 12,
+                  textAlign: "center",
+                  boxShadow: "0 18px 40px rgba(0,0,0,0.55)",
+                  transform: `scale(${pop.toFixed(3)})`,
+                  opacity: pop,
+                }}
+              >
+                <span style={{ fontSize: 58, lineHeight: 1 }}>{HASTHA_CARD_ICONS[idx % HASTHA_CARD_ICONS.length]}</span>
+                <span style={{ fontFamily: sinhalaFontStack, fontSize: 32, fontWeight: 800, color: "#FFFFFF", lineHeight: 1.2 }}>{label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "hastha_steps") {
+    const steps = (segment.sub_items && segment.sub_items.length > 0)
+      ? segment.sub_items
+      : ["දෙඅත්ලේ පැහැදිලි ඡායාරූප ගන්න", "නම, උපන් දිනය WhatsApp කරන්න", "සවිස්තරාත්මක PDF වාර්තාව ලබාගන්න"];
+    return (
+      <AbsoluteFill style={{ opacity: crossIn }}>
+        <HasthaBackdrop segment={segment} durationFrames={durationFrames} />
+        {textVisible && (
+          <div style={{ position: "absolute", top: 145, width: "100%", textAlign: "center", padding: "0 44px", zIndex: 4 }}>
+            <div style={{ fontFamily: sinhalaFontStack, fontSize: 68 * (segment.font_scale ?? 1.0), fontWeight: 900, color: "#FACC15", textShadow: "0 10px 28px rgba(0,0,0,0.9)", transform: `scale(${enterSpring.toFixed(3)})` }}>
+              {segment.text}
+            </div>
+          </div>
+        )}
+        <div
+          style={{
+            position: "absolute",
+            top: "54%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            width: "88%",
+            display: "flex",
+            flexDirection: "column",
+            gap: 26,
+            zIndex: 4,
+          }}
+        >
+          {steps.slice(0, 3).map((stepText, idx) => {
+            const pop = spring({ frame: Math.max(0, frame - (textOffsetFrames + idx * 5)), fps, config: { damping: 11, stiffness: 220 } });
+            const slideX = interpolate(pop, [0, 1], [-80, 0]);
+            return (
+              <div
+                key={idx}
+                style={{
+                  background: "linear-gradient(135deg, rgba(64, 22, 82, 0.94), rgba(34, 10, 44, 0.96))",
+                  border: "2.2px solid #E5B95C",
+                  borderRadius: 24,
+                  padding: "24px 22px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 20,
+                  boxShadow: "0 18px 40px rgba(0,0,0,0.55)",
+                  transform: `translateX(${slideX.toFixed(1)}px)`,
+                  opacity: pop,
+                }}
+              >
+                <div style={{ width: 68, height: 68, borderRadius: "50%", background: "linear-gradient(135deg, #FDE047, #EAB308)", color: "#1A0812", fontWeight: 900, fontSize: 34, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  {idx + 1}
+                </div>
+                <span style={{ fontSize: 48, lineHeight: 1, flexShrink: 0 }}>{HASTHA_STEP_ICONS[idx % HASTHA_STEP_ICONS.length]}</span>
+                <div style={{ fontFamily: sinhalaFontStack, fontSize: 34, fontWeight: 800, color: "#FFFFFF", lineHeight: 1.25 }}>
+                  {stepText}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "hastha_price_rays") {
+    const offers = (segment.sub_items && segment.sub_items.length > 0)
+      ? segment.sub_items
+      : ["මූලික විග්‍රහය | රු. 500/-", "සම්පූර්ණ විග්‍රහය | රු. 990/-"];
+    return (
+      <AbsoluteFill style={{ opacity: crossIn }}>
+        <HasthaBackdrop segment={segment} durationFrames={durationFrames} withRays />
+        <AnimatedSticker stickerType={segment.sticker_type || "sparkle"} textOffsetFrames={textOffsetFrames} textDurationFrames={textDurationFrames} />
+        {textVisible && (
+          <div style={{ position: "absolute", top: 180, width: "100%", textAlign: "center", padding: "0 44px", zIndex: 4 }}>
+            <div style={{ fontFamily: sinhalaFontStack, fontSize: 82 * (segment.font_scale ?? 1.0), fontWeight: 900, color: "#FACC15", textShadow: "0 12px 32px rgba(0,0,0,0.9)", transform: `scale(${enterSpring.toFixed(3)})` }}>
+              {segment.text}
+            </div>
+          </div>
+        )}
+        <div
+          style={{
+            position: "absolute",
+            top: "56%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            width: "88%",
+            display: "flex",
+            justifyContent: "center",
+            gap: 24,
+            flexWrap: "wrap",
+            zIndex: 4,
+          }}
+        >
+          {offers.slice(0, 2).map((offer, idx) => {
+            const parts = offer.split("|").map((p) => p.trim());
+            const title = parts[0] || offer;
+            const price = parts[1] || "";
+            const pop = spring({ frame: Math.max(0, frame - (textOffsetFrames + idx * 6)), fps, config: { damping: 10, stiffness: 240 } });
+            return (
+              <div
+                key={idx}
+                style={{
+                  flex: "1 1 320px",
+                  maxWidth: 400,
+                  background: "linear-gradient(155deg, rgba(64, 22, 82, 0.94), rgba(28, 8, 36, 0.96))",
+                  border: "3px solid #E5B95C",
+                  borderRadius: 28,
+                  padding: "36px 22px",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: 18,
+                  textAlign: "center",
+                  boxShadow: "0 24px 60px rgba(0,0,0,0.65)",
+                  transform: `scale(${pop.toFixed(3)})`,
+                  opacity: pop,
+                }}
+              >
+                <span style={{ fontSize: 64 }}>{idx === 0 ? "✋" : "✨"}</span>
+                <div style={{ fontFamily: sinhalaFontStack, fontSize: 38, fontWeight: 900, color: "#FFFFFF" }}>{title}</div>
+                {price ? (
+                  <div style={{ padding: "12px 28px", borderRadius: 16, background: "linear-gradient(135deg, #FDE047, #EAB308)", color: "#1A0812", fontFamily: sinhalaFontStack, fontSize: 40, fontWeight: 900 }}>
+                    {price}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  if (segment.layout_style === "hastha_kinetic_gold") {
+    return (
+      <AbsoluteFill style={{ opacity: crossIn }}>
+        <HasthaBackdrop segment={segment} durationFrames={durationFrames} />
+        <AnimatedSticker stickerType={segment.sticker_type} textOffsetFrames={textOffsetFrames} textDurationFrames={textDurationFrames} />
+        {segment.bg_image_url && textVisible && (
+          <div style={{ position: "absolute", right: 44, top: 165, width: 255, height: 315, borderRadius: 26, overflow: "hidden", border: "2.5px solid #E5B95C", boxShadow: "0 22px 55px rgba(0,0,0,0.72)", transform: `scale(${enterSpring}) rotate(3deg)`, zIndex: 3 }}>
+            <Img src={segment.bg_image_url} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          </div>
+        )}
+        {textVisible && (
+          <div
+            style={{
+              position: "absolute",
+              left: `${segment.text_x ?? 50}%`,
+              top: `${segment.text_y ?? 58}%`,
+              transform: "translate(-50%, -50%)",
+              width: "92%",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              zIndex: 4,
+            }}
+          >
+            <AnimatedOverlayIcon iconType={segment.icon_type} textOffsetFrames={textOffsetFrames} textDurationFrames={textDurationFrames} />
+            <Sequence from={textOffsetFrames} durationInFrames={Math.max(1, textDurationFrames)} layout="none">
+              <KineticWords
+                segment={{ ...segment, highlight_hex: segment.highlight_hex || "#FACC15" }}
+                textDurationFrames={textDurationFrames}
+                fontFamily={sinhalaFontStack}
+                fontSize={68}
+              />
+            </Sequence>
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
 
   if (segment.layout_style === "gold_blur_stack") {
     const words = segment.words || [];
