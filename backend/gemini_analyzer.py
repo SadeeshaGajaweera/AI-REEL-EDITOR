@@ -641,16 +641,7 @@ Return ONLY valid JSON:
                 clip_idx = broll_clips[idx % len(broll_clips)]
             elif face_clips:
                 clip_idx = face_clips[idx % len(face_clips)]
-            elif edit_style == "option4":
-        layout_guide = """
-   - `layout_style` (OPTION 4 — HASTHA RAHAS ROYAL MYSTIC GOLD + CREATIVE KINETIC FUSION):
-     * "hastha_palm_reveal": Glowing golden palm/mystic emblem with animated lines & callouts (`sub_items`: 2-4 short label strings like ["හද රේඛාව", "හිස් රේඛාව", "ජීවන රේඛාව"]). Great for intro hooks!
-     * "hastha_feature_cards": Staggered popping 2x3 or 2x2 gold-bordered royal mystic cards (`sub_items`: 4-6 short category labels like ["ආදරය හා විවාහය", "රැකියාව හා ව්‍යාපාර", "ධනය හා භාග්‍යය", "පවුල් ජීවිතය", "විදේශ ගමන්", "ඉදිරි මඟ"]) under a glowing gold headline (`text`).
-     * "hastha_steps": Numbered gold circle steps (`sub_items`: 2-3 clear action steps like ["දෙඅත්ලේ පැහැදිලි ඡායාරූප ගන්න", "නම, උපන් දිනය WhatsApp කරන්න", "සවිස්තරාත්මක PDF වාර්තාව ලබාගන්න"]) under a gold headline (`text`).
-     * "hastha_price_rays": Rotating sunburst rays over royal maroon/violet with a bold gold headline (`text`) and popping price/offer pills (`sub_items`: e.g. ["මූලික විග්‍රහය | රු. 500/-", "සම්පූර්ණ විග්‍රහය | රු. 990/-"]).
-     * "hastha_kinetic_gold": Creative kinetic Sinhala+English word-by-word pop-up + millisecond blur pulse + AI visuals/icons/stickers over the Hastha Rahas royal maroon-gold theme!
-   - `sub_items`: Array of 2-6 short strings ONLY when using `hastha_palm_reveal`, `hastha_feature_cards`, `hastha_steps`, or `hastha_price_rays` (otherwise [])."""
-    else:
+            else:
                 clip_idx = idx % n_clips
 
         clip_meta = clips_info[clip_idx]
@@ -667,16 +658,7 @@ Return ONLY valid JSON:
                 motion = "broll_float"
             elif clip_meta["analysis"]["has_face"]:
                 motion = "face_zoom_in" if idx % 2 == 0 else "face_zoom_out"
-            elif edit_style == "option4":
-        layout_guide = """
-   - `layout_style` (OPTION 4 — HASTHA RAHAS ROYAL MYSTIC GOLD + CREATIVE KINETIC FUSION):
-     * "hastha_palm_reveal": Glowing golden palm/mystic emblem with animated lines & callouts (`sub_items`: 2-4 short label strings like ["හද රේඛාව", "හිස් රේඛාව", "ජීවන රේඛාව"]). Great for intro hooks!
-     * "hastha_feature_cards": Staggered popping 2x3 or 2x2 gold-bordered royal mystic cards (`sub_items`: 4-6 short category labels like ["ආදරය හා විවාහය", "රැකියාව හා ව්‍යාපාර", "ධනය හා භාග්‍යය", "පවුල් ජීවිතය", "විදේශ ගමන්", "ඉදිරි මඟ"]) under a glowing gold headline (`text`).
-     * "hastha_steps": Numbered gold circle steps (`sub_items`: 2-3 clear action steps like ["දෙඅත්ලේ පැහැදිලි ඡායාරූප ගන්න", "නම, උපන් දිනය WhatsApp කරන්න", "සවිස්තරාත්මක PDF වාර්තාව ලබාගන්න"]) under a gold headline (`text`).
-     * "hastha_price_rays": Rotating sunburst rays over royal maroon/violet with a bold gold headline (`text`) and popping price/offer pills (`sub_items`: e.g. ["මූලික විග්‍රහය | රු. 500/-", "සම්පූර්ණ විග්‍රහය | රු. 990/-"]).
-     * "hastha_kinetic_gold": Creative kinetic Sinhala+English word-by-word pop-up + millisecond blur pulse + AI visuals/icons/stickers over the Hastha Rahas royal maroon-gold theme!
-   - `sub_items`: Array of 2-6 short strings ONLY when using `hastha_palm_reveal`, `hastha_feature_cards`, `hastha_steps`, or `hastha_price_rays` (otherwise [])."""
-    else:
+            else:
                 motion = "dynamic_tilt"
 
         speed_effect = str(a.get("speed_effect", "")).strip().lower()
@@ -685,16 +667,7 @@ Return ONLY valid JSON:
                 speed_effect = "slow_mo"
             elif seg.get("visual_cue") == "broll_action" and idx % 2 == 1:
                 speed_effect = "speed_up"
-            elif edit_style == "option4":
-        layout_guide = """
-   - `layout_style` (OPTION 4 — HASTHA RAHAS ROYAL MYSTIC GOLD + CREATIVE KINETIC FUSION):
-     * "hastha_palm_reveal": Glowing golden palm/mystic emblem with animated lines & callouts (`sub_items`: 2-4 short label strings like ["හද රේඛාව", "හිස් රේඛාව", "ජීවන රේඛාව"]). Great for intro hooks!
-     * "hastha_feature_cards": Staggered popping 2x3 or 2x2 gold-bordered royal mystic cards (`sub_items`: 4-6 short category labels like ["ආදරය හා විවාහය", "රැකියාව හා ව්‍යාපාර", "ධනය හා භාග්‍යය", "පවුල් ජීවිතය", "විදේශ ගමන්", "ඉදිරි මඟ"]) under a glowing gold headline (`text`).
-     * "hastha_steps": Numbered gold circle steps (`sub_items`: 2-3 clear action steps like ["දෙඅත්ලේ පැහැදිලි ඡායාරූප ගන්න", "නම, උපන් දිනය WhatsApp කරන්න", "සවිස්තරාත්මක PDF වාර්තාව ලබාගන්න"]) under a gold headline (`text`).
-     * "hastha_price_rays": Rotating sunburst rays over royal maroon/violet with a bold gold headline (`text`) and popping price/offer pills (`sub_items`: e.g. ["මූලික විග්‍රහය | රු. 500/-", "සම්පූර්ණ විග්‍රහය | රු. 990/-"]).
-     * "hastha_kinetic_gold": Creative kinetic Sinhala+English word-by-word pop-up + millisecond blur pulse + AI visuals/icons/stickers over the Hastha Rahas royal maroon-gold theme!
-   - `sub_items`: Array of 2-6 short strings ONLY when using `hastha_palm_reveal`, `hastha_feature_cards`, `hastha_steps`, or `hastha_price_rays` (otherwise [])."""
-    else:
+            else:
                 speed_effect = "normal"
 
         raw_rate = a.get("playback_rate")
@@ -704,16 +677,7 @@ Return ONLY valid JSON:
             playback_rate = 0.65
         elif speed_effect == "speed_up":
             playback_rate = 1.5
-        elif edit_style == "option4":
-        layout_guide = """
-   - `layout_style` (OPTION 4 — HASTHA RAHAS ROYAL MYSTIC GOLD + CREATIVE KINETIC FUSION):
-     * "hastha_palm_reveal": Glowing golden palm/mystic emblem with animated lines & callouts (`sub_items`: 2-4 short label strings like ["හද රේඛාව", "හිස් රේඛාව", "ජීවන රේඛාව"]). Great for intro hooks!
-     * "hastha_feature_cards": Staggered popping 2x3 or 2x2 gold-bordered royal mystic cards (`sub_items`: 4-6 short category labels like ["ආදරය හා විවාහය", "රැකියාව හා ව්‍යාපාර", "ධනය හා භාග්‍යය", "පවුල් ජීවිතය", "විදේශ ගමන්", "ඉදිරි මඟ"]) under a glowing gold headline (`text`).
-     * "hastha_steps": Numbered gold circle steps (`sub_items`: 2-3 clear action steps like ["දෙඅත්ලේ පැහැදිලි ඡායාරූප ගන්න", "නම, උපන් දිනය WhatsApp කරන්න", "සවිස්තරාත්මක PDF වාර්තාව ලබාගන්න"]) under a gold headline (`text`).
-     * "hastha_price_rays": Rotating sunburst rays over royal maroon/violet with a bold gold headline (`text`) and popping price/offer pills (`sub_items`: e.g. ["මූලික විග්‍රහය | රු. 500/-", "සම්පූර්ණ විග්‍රහය | රු. 990/-"]).
-     * "hastha_kinetic_gold": Creative kinetic Sinhala+English word-by-word pop-up + millisecond blur pulse + AI visuals/icons/stickers over the Hastha Rahas royal maroon-gold theme!
-   - `sub_items`: Array of 2-6 short strings ONLY when using `hastha_palm_reveal`, `hastha_feature_cards`, `hastha_steps`, or `hastha_price_rays` (otherwise [])."""
-    else:
+        else:
             playback_rate = 1.0
 
         enriched = dict(seg)
