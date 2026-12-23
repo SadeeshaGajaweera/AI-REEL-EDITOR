@@ -61,6 +61,8 @@ interface SavedProjectItem {
 
 const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string }> = [
   { value: "kinetic_pop", label: "Kinetic Pop (Clean Text)" },
+  { value: "gold_blur_stack", label: "Opt5/2: Giant Center Gold + Blur" },
+  { value: "purple_animated_cards", label: "Opt5: Purple Animated Grid Cards" },
   { value: "hastha_palm_reveal", label: "Opt4: Hastha Palm Reveal" },
   { value: "hastha_feature_cards", label: "Opt4: Hastha Gold Grid Cards" },
   { value: "hastha_steps", label: "Opt4: Hastha Numbered Steps" },
@@ -726,6 +728,7 @@ export default function App() {
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
                 <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
+                <option value="option5">Option 5: Giant Center Gold + Purple Animated Cards</option>
               </select>
             </div>
 
@@ -808,6 +811,7 @@ export default function App() {
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
                 <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
+                <option value="option5">Option 5: Giant Center Gold + Purple Animated Cards</option>
               </select>
             </div>
 
@@ -1011,7 +1015,7 @@ export default function App() {
                   />
                 )}
 
-                {selectedSeg.layout_style.startsWith("hastha_") && selectedSeg.layout_style !== "hastha_kinetic_gold" && (
+                {(selectedSeg.layout_style === "purple_animated_cards" || (selectedSeg.layout_style.startsWith("hastha_") && selectedSeg.layout_style !== "hastha_kinetic_gold")) && (
                   <textarea
                     className="textarea"
                     rows={2}
@@ -1032,6 +1036,7 @@ export default function App() {
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
                 <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
+                <option value="option5">Option 5: Giant Center Gold + Purple Animated Cards</option>
               </select>
             </div>
 
@@ -1093,6 +1098,7 @@ export default function App() {
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
                 <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
+                <option value="option5">Option 5: Giant Center Gold + Purple Animated Cards</option>
               </select>
             </div>
 
@@ -1139,6 +1145,7 @@ export default function App() {
                 <option value="option2">Option 2: Editorial Paper, Gold Blur VFX & Noir</option>
                 <option value="option3">Option 3: Text + Audio Only (Default Topic BG Videos)</option>
                 <option value="option4">Option 4: Hastha Rahas Royal Mystic + Gold Cards</option>
+                <option value="option5">Option 5: Giant Center Gold + Purple Animated Cards</option>
               </select>
             </div>
 

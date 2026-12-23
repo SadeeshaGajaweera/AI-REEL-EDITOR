@@ -797,16 +797,24 @@ const SegmentScene: React.FC<{
     );
   }
 
-  if (segment.layout_style === "hastha_feature_cards") {
+  if (segment.layout_style === "purple_animated_cards" || segment.layout_style === "hastha_feature_cards") {
+    const isPurpleOpt5 = segment.layout_style === "purple_animated_cards";
     const items = (segment.sub_items && segment.sub_items.length > 0)
       ? segment.sub_items
       : ["ආදරය හා විවාහය", "රැකියාව හා ව්‍යාපාර", "ධනය හා භාග්‍යය", "පවුල් ජීවිතය", "විදේශ ගමන්", "ඉදිරි මඟ"];
     return (
-      <AbsoluteFill style={{ opacity: crossIn }}>
-        <HasthaBackdrop segment={segment} durationFrames={durationFrames} />
+      <AbsoluteFill
+        style={{
+          opacity: crossIn,
+          background: isPurpleOpt5
+            ? "radial-gradient(circle at 50% 42%, #4B157A 0%, #260A42 52%, #130421 100%)"
+            : undefined,
+        }}
+      >
+        {!isPurpleOpt5 && <HasthaBackdrop segment={segment} durationFrames={durationFrames} />}
         {textVisible && (
           <div style={{ position: "absolute", top: 135, width: "100%", textAlign: "center", padding: "0 44px", zIndex: 4 }}>
-            <div style={{ fontFamily: sinhalaFontStack, fontSize: 66 * (segment.font_scale ?? 1.0), fontWeight: 900, color: "#FACC15", textShadow: "0 10px 28px rgba(0,0,0,0.9)", transform: `scale(${enterSpring.toFixed(3)})` }}>
+            <div style={{ fontFamily: sinhalaFontStack, fontSize: 68 * (segment.font_scale ?? 1.0), fontWeight: 900, color: "#FACC15", textShadow: "0 10px 28px rgba(0,0,0,0.9), 0 0 24px rgba(250,204,21,0.4)", transform: `scale(${enterSpring.toFixed(3)})` }}>
               {segment.text}
             </div>
           </div>
@@ -826,12 +834,18 @@ const SegmentScene: React.FC<{
         >
           {items.slice(0, 6).map((label, idx) => {
             const pop = spring({ frame: Math.max(0, frame - (textOffsetFrames + idx * 4)), fps, config: { damping: 10, stiffness: 240, mass: 0.55 } });
+            // Continuous lively animation on the icon inside each card
+            const iconBob = Math.sin((frame / fps) * 5 + idx * 1.1) * 7;
+            const iconPulse = 1 + Math.sin((frame / fps) * 6 + idx) * 0.1;
+            const iconTilt = Math.sin((frame / fps) * 4 + idx * 0.8) * 8;
             return (
               <div
                 key={idx}
                 style={{
-                  background: "linear-gradient(145deg, rgba(64, 22, 82, 0.92), rgba(32, 10, 44, 0.95))",
-                  border: "2.2px solid #E5B95C",
+                  background: isPurpleOpt5
+                    ? "linear-gradient(145deg, rgba(84, 26, 138, 0.92), rgba(45, 12, 78, 0.96))"
+                    : "linear-gradient(145deg, rgba(64, 22, 82, 0.92), rgba(32, 10, 44, 0.95))",
+                  border: "2.4px solid #E5B95C",
                   borderRadius: 24,
                   padding: "26px 16px",
                   display: "flex",
@@ -844,7 +858,16 @@ const SegmentScene: React.FC<{
                   opacity: pop,
                 }}
               >
-                <span style={{ fontSize: 58, lineHeight: 1 }}>{HASTHA_CARD_ICONS[idx % HASTHA_CARD_ICONS.length]}</span>
+                <span
+                  style={{
+                    fontSize: 60,
+                    lineHeight: 1,
+                    display: "inline-block",
+                    transform: `translateY(${iconBob.toFixed(1)}px) scale(${iconPulse.toFixed(3)}) rotate(${iconTilt.toFixed(1)}deg)`,
+                  }}
+                >
+                  {HASTHA_CARD_ICONS[idx % HASTHA_CARD_ICONS.length]}
+                </span>
                 <span style={{ fontFamily: sinhalaFontStack, fontSize: 32, fontWeight: 800, color: "#FFFFFF", lineHeight: 1.2 }}>{label}</span>
               </div>
             );

@@ -261,6 +261,13 @@ def analyze_audio_with_gemini(
      * "hastha_price_rays": Rotating sunburst rays over royal maroon/violet with a bold gold headline (`text`) and popping price/offer pills (`sub_items`: e.g. ["මූලික විග්‍රහය | රු. 500/-", "සම්පූර්ණ විග්‍රහය | රු. 990/-"]).
      * "hastha_kinetic_gold": Creative kinetic Sinhala+English word-by-word pop-up + millisecond blur pulse + AI visuals/icons/stickers over the Hastha Rahas royal maroon-gold theme!
    - `sub_items`: Array of 2-6 short strings ONLY when using `hastha_palm_reveal`, `hastha_feature_cards`, `hastha_steps`, or `hastha_price_rays` (otherwise [])."""
+    elif edit_style == "option5":
+        layout_guide = """
+   - `layout_style` (OPTION 5 — GIANT CENTER GOLD STACK + ANIMATED PURPLE CARDS):
+     * "gold_blur_stack": (USE FOR ~60% OF SEGMENTS — LIKE 1ST REFERENCE IMAGE) Talking-head video with millisecond background blur pulse + GIANT center-screen 3-tier stacked text (small tilted top word, GIANT glowing gold center word in `emphasis_words`, crisp white bottom line).
+     * "purple_animated_cards": (USE FOR ~40% OF SEGMENTS — LIKE 2ND REFERENCE IMAGE) Royal purple cosmic background (#3A105E -> #1A062E) with glowing gold headline (`text`) and staggered popping 2x3 or 2x2 gold-bordered purple cards (`sub_items`: 4-6 short phrases) where each card has a continuously animating icon/visual inside!
+   - `blur_pulse`: true on "gold_blur_stack", false on "purple_animated_cards".
+   - `sub_items`: Array of 4-6 short strings ONLY when using "purple_animated_cards" (otherwise [])."""
     else:
         last_upload_err: Exception | None = None
         for attempt in range(3):
@@ -316,6 +323,13 @@ IMPORTANT: Use the exact words and spelling from the user-provided script above,
      * "hastha_price_rays": Rotating sunburst rays over royal maroon/violet with a bold gold headline (`text`) and popping price/offer pills (`sub_items`: e.g. ["මූලික විග්‍රහය | රු. 500/-", "සම්පූර්ණ විග්‍රහය | රු. 990/-"]).
      * "hastha_kinetic_gold": Creative kinetic Sinhala+English word-by-word pop-up + millisecond blur pulse + AI visuals/icons/stickers over the Hastha Rahas royal maroon-gold theme!
    - `sub_items`: Array of 2-6 short strings ONLY when using `hastha_palm_reveal`, `hastha_feature_cards`, `hastha_steps`, or `hastha_price_rays` (otherwise [])."""
+    elif edit_style == "option5":
+        layout_guide = """
+   - `layout_style` (OPTION 5 — GIANT CENTER GOLD STACK + ANIMATED PURPLE CARDS):
+     * "gold_blur_stack": (USE FOR ~60% OF SEGMENTS — LIKE 1ST REFERENCE IMAGE) Talking-head video with millisecond background blur pulse + GIANT center-screen 3-tier stacked text (small tilted top word, GIANT glowing gold center word in `emphasis_words`, crisp white bottom line).
+     * "purple_animated_cards": (USE FOR ~40% OF SEGMENTS — LIKE 2ND REFERENCE IMAGE) Royal purple cosmic background (#3A105E -> #1A062E) with glowing gold headline (`text`) and staggered popping 2x3 or 2x2 gold-bordered purple cards (`sub_items`: 4-6 short phrases) where each card has a continuously animating icon/visual inside!
+   - `blur_pulse`: true on "gold_blur_stack", false on "purple_animated_cards".
+   - `sub_items`: Array of 4-6 short strings ONLY when using "purple_animated_cards" (otherwise [])."""
     else:
         layout_guide = """
    - `layout_style`:
@@ -414,9 +428,10 @@ Return ONLY valid JSON matching this exact schema:
             "hero_behind", "kinetic_pop", "glass_pill", "motion_card", "broll_float", "top_header",
             "gold_blur_stack", "paper_editorial", "noir_spotlight", "collage_stickers", "paper_outro",
             "hastha_palm_reveal", "hastha_feature_cards", "hastha_steps", "hastha_price_rays", "hastha_kinetic_gold",
+            "purple_animated_cards",
         }
         if style not in valid_styles:
-            style = "hastha_kinetic_gold" if edit_style == "option4" else ("gold_blur_stack" if edit_style == "option2" else "kinetic_pop")
+            style = "gold_blur_stack" if edit_style in {"option2", "option5"} else ("hastha_kinetic_gold" if edit_style == "option4" else "kinetic_pop")
         sfx = seg.get("sfx", "pop")
         valid_sfx = {
             "whoosh", "pop", "boom", "riser", "click", "chime",
@@ -641,7 +656,14 @@ Return ONLY valid JSON:
                 clip_idx = broll_clips[idx % len(broll_clips)]
             elif face_clips:
                 clip_idx = face_clips[idx % len(face_clips)]
-            else:
+            elif edit_style == "option5":
+        layout_guide = """
+   - `layout_style` (OPTION 5 — GIANT CENTER GOLD STACK + ANIMATED PURPLE CARDS):
+     * "gold_blur_stack": (USE FOR ~60% OF SEGMENTS — LIKE 1ST REFERENCE IMAGE) Talking-head video with millisecond background blur pulse + GIANT center-screen 3-tier stacked text (small tilted top word, GIANT glowing gold center word in `emphasis_words`, crisp white bottom line).
+     * "purple_animated_cards": (USE FOR ~40% OF SEGMENTS — LIKE 2ND REFERENCE IMAGE) Royal purple cosmic background (#3A105E -> #1A062E) with glowing gold headline (`text`) and staggered popping 2x3 or 2x2 gold-bordered purple cards (`sub_items`: 4-6 short phrases) where each card has a continuously animating icon/visual inside!
+   - `blur_pulse`: true on "gold_blur_stack", false on "purple_animated_cards".
+   - `sub_items`: Array of 4-6 short strings ONLY when using "purple_animated_cards" (otherwise [])."""
+    else:
                 clip_idx = idx % n_clips
 
         clip_meta = clips_info[clip_idx]
@@ -658,7 +680,14 @@ Return ONLY valid JSON:
                 motion = "broll_float"
             elif clip_meta["analysis"]["has_face"]:
                 motion = "face_zoom_in" if idx % 2 == 0 else "face_zoom_out"
-            else:
+            elif edit_style == "option5":
+        layout_guide = """
+   - `layout_style` (OPTION 5 — GIANT CENTER GOLD STACK + ANIMATED PURPLE CARDS):
+     * "gold_blur_stack": (USE FOR ~60% OF SEGMENTS — LIKE 1ST REFERENCE IMAGE) Talking-head video with millisecond background blur pulse + GIANT center-screen 3-tier stacked text (small tilted top word, GIANT glowing gold center word in `emphasis_words`, crisp white bottom line).
+     * "purple_animated_cards": (USE FOR ~40% OF SEGMENTS — LIKE 2ND REFERENCE IMAGE) Royal purple cosmic background (#3A105E -> #1A062E) with glowing gold headline (`text`) and staggered popping 2x3 or 2x2 gold-bordered purple cards (`sub_items`: 4-6 short phrases) where each card has a continuously animating icon/visual inside!
+   - `blur_pulse`: true on "gold_blur_stack", false on "purple_animated_cards".
+   - `sub_items`: Array of 4-6 short strings ONLY when using "purple_animated_cards" (otherwise [])."""
+    else:
                 motion = "dynamic_tilt"
 
         speed_effect = str(a.get("speed_effect", "")).strip().lower()
@@ -667,7 +696,14 @@ Return ONLY valid JSON:
                 speed_effect = "slow_mo"
             elif seg.get("visual_cue") == "broll_action" and idx % 2 == 1:
                 speed_effect = "speed_up"
-            else:
+            elif edit_style == "option5":
+        layout_guide = """
+   - `layout_style` (OPTION 5 — GIANT CENTER GOLD STACK + ANIMATED PURPLE CARDS):
+     * "gold_blur_stack": (USE FOR ~60% OF SEGMENTS — LIKE 1ST REFERENCE IMAGE) Talking-head video with millisecond background blur pulse + GIANT center-screen 3-tier stacked text (small tilted top word, GIANT glowing gold center word in `emphasis_words`, crisp white bottom line).
+     * "purple_animated_cards": (USE FOR ~40% OF SEGMENTS — LIKE 2ND REFERENCE IMAGE) Royal purple cosmic background (#3A105E -> #1A062E) with glowing gold headline (`text`) and staggered popping 2x3 or 2x2 gold-bordered purple cards (`sub_items`: 4-6 short phrases) where each card has a continuously animating icon/visual inside!
+   - `blur_pulse`: true on "gold_blur_stack", false on "purple_animated_cards".
+   - `sub_items`: Array of 4-6 short strings ONLY when using "purple_animated_cards" (otherwise [])."""
+    else:
                 speed_effect = "normal"
 
         raw_rate = a.get("playback_rate")
@@ -677,7 +713,14 @@ Return ONLY valid JSON:
             playback_rate = 0.65
         elif speed_effect == "speed_up":
             playback_rate = 1.5
-        else:
+        elif edit_style == "option5":
+        layout_guide = """
+   - `layout_style` (OPTION 5 — GIANT CENTER GOLD STACK + ANIMATED PURPLE CARDS):
+     * "gold_blur_stack": (USE FOR ~60% OF SEGMENTS — LIKE 1ST REFERENCE IMAGE) Talking-head video with millisecond background blur pulse + GIANT center-screen 3-tier stacked text (small tilted top word, GIANT glowing gold center word in `emphasis_words`, crisp white bottom line).
+     * "purple_animated_cards": (USE FOR ~40% OF SEGMENTS — LIKE 2ND REFERENCE IMAGE) Royal purple cosmic background (#3A105E -> #1A062E) with glowing gold headline (`text`) and staggered popping 2x3 or 2x2 gold-bordered purple cards (`sub_items`: 4-6 short phrases) where each card has a continuously animating icon/visual inside!
+   - `blur_pulse`: true on "gold_blur_stack", false on "purple_animated_cards".
+   - `sub_items`: Array of 4-6 short strings ONLY when using "purple_animated_cards" (otherwise [])."""
+    else:
             playback_rate = 1.0
 
         enriched = dict(seg)

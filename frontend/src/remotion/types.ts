@@ -14,7 +14,8 @@ export type LayoutStyle =
   | "hastha_feature_cards"
   | "hastha_steps"
   | "hastha_price_rays"
-  | "hastha_kinetic_gold";
+  | "hastha_kinetic_gold"
+  | "purple_animated_cards";
 
 export type MotionType =
   | "face_zoom_in"
